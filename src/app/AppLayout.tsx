@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { startWindowDragging } from "@/services/tauriClient";
 import { Sidebar } from "./Sidebar";
@@ -12,15 +12,36 @@ import {
 import { formatBytes } from "@/utils/formatters";
 import { NavSection } from "@/types";
 import { SmartScanView, CleanSuccessModal } from "@/features/smart-scan";
-import { SystemJunkView } from "@/features/system-junk";
-import { DeveloperJunkView } from "@/features/developer-junk";
-import { DuplicatesView } from "@/features/duplicates";
-import { PrivacyView } from "@/features/privacy";
-import { SpaceLensView } from "@/features/space-lens";
-import { AppManagerView } from "@/features/app-manager";
-import { StartupItemsView } from "@/features/startup-items";
-import { PerformanceView } from "@/features/performance";
 import { Cpu, HardDrive, Layers } from "lucide-react";
+
+const SystemJunkView = lazy(() =>
+  import("@/features/system-junk").then((m) => ({ default: m.SystemJunkView }))
+);
+const DeveloperJunkView = lazy(() =>
+  import("@/features/developer-junk").then((m) => ({
+    default: m.DeveloperJunkView,
+  }))
+);
+const DuplicatesView = lazy(() =>
+  import("@/features/duplicates").then((m) => ({ default: m.DuplicatesView }))
+);
+const PrivacyView = lazy(() =>
+  import("@/features/privacy").then((m) => ({ default: m.PrivacyView }))
+);
+const SpaceLensView = lazy(() =>
+  import("@/features/space-lens").then((m) => ({ default: m.SpaceLensView }))
+);
+const AppManagerView = lazy(() =>
+  import("@/features/app-manager").then((m) => ({ default: m.AppManagerView }))
+);
+const StartupItemsView = lazy(() =>
+  import("@/features/startup-items").then((m) => ({
+    default: m.StartupItemsView,
+  }))
+);
+const PerformanceView = lazy(() =>
+  import("@/features/performance").then((m) => ({ default: m.PerformanceView }))
+);
 
 const SECTION_META: Record<
   NavSection,
@@ -73,6 +94,60 @@ const SECTION_META: Record<
   },
 };
 
+/**
+ * Isolated telemetry footer so 3s RAM/CPU polling does not re-render
+ * the entire AppLayout tree or active feature views.
+ */
+const FooterTelemetry: React.FC = React.memo(() => {
+  const { data: memStats } = useMemoryStatsQuery();
+  const { data: diskStats = [] } = useDiskStatsQuery();
+
+  const primaryDisk =
+    diskStats.find((d) => d.mount_point === "/") ?? diskStats[0];
+  const memUsedPercent = memStats?.percentage_used ?? 0;
+  const cpuUsage = memStats?.cpu_usage ?? 0;
+  const diskFree = primaryDisk
+    ? formatBytes(primaryDisk.available_bytes)
+    : "--";
+
+  return (
+    <footer className="h-[26px] w-full flex-shrink-0 border-t border-sky-200/[0.07] bg-[#080c14]/90 backdrop-blur-md px-5 flex items-center justify-between text-[11px] text-slate-400 select-none tabular-nums relative z-10">
+      <div className="flex items-center gap-4">
+        <span className="inline-flex items-center gap-1.5">
+          <HardDrive className="h-3 w-3 text-slate-500" />
+          <span>{primaryDisk?.name ?? "Macintosh HD"}:</span>
+          <span className="text-slate-200 font-medium">{diskFree} free</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Layers className="h-3 w-3 text-slate-500" />
+          <span>RAM</span>
+          <span className="text-slate-200 font-medium">
+            {memUsedPercent.toFixed(0)}%
+          </span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Cpu className="h-3 w-3 text-slate-500" />
+          <span>CPU</span>
+          <span className="text-slate-200 font-medium">
+            {cpuUsage.toFixed(1)}%
+          </span>
+        </span>
+      </div>
+
+      <span className="inline-flex items-center gap-1.5 text-slate-500">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/80" />
+        <span>Ready</span>
+      </span>
+    </footer>
+  );
+});
+
+const ViewFallback: React.FC = () => (
+  <div className="h-full w-full flex items-center justify-center">
+    <div className="h-5 w-5 rounded-full border-2 border-sky-400/30 border-t-sky-400 animate-spin" />
+  </div>
+);
+
 export const AppLayout: React.FC = () => {
   useNativeMenuEvents();
 
@@ -85,16 +160,6 @@ export const AppLayout: React.FC = () => {
     lastReclaimedBytes,
   } = useAppStore();
 
-  const { data: memStats } = useMemoryStatsQuery();
-  const { data: diskStats = [] } = useDiskStatsQuery();
-
-  const primaryDisk =
-    diskStats.find((d) => d.mount_point === "/") ?? diskStats[0];
-  const memUsedPercent = memStats?.percentage_used ?? 0;
-  const cpuUsage = memStats?.cpu_usage ?? 0;
-  const diskFree = primaryDisk
-    ? formatBytes(primaryDisk.available_bytes)
-    : "--";
   const meta = SECTION_META[currentSection];
 
   return (
@@ -132,59 +197,32 @@ export const AppLayout: React.FC = () => {
 
         {/* Active View Canvas */}
         <div className="flex-1 overflow-hidden relative z-10">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={currentSection}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -2 }}
-              transition={{ duration: 0.14, ease: "easeOut" }}
-              className="h-full w-full overflow-hidden"
-            >
-              {currentSection === "smart-scan" && <SmartScanView />}
-              {currentSection === "system-junk" && <SystemJunkView />}
-              {currentSection === "developer-junk" && <DeveloperJunkView />}
-              {currentSection === "duplicates" && <DuplicatesView />}
-              {currentSection === "privacy" && <PrivacyView />}
-              {currentSection === "space-lens" && <SpaceLensView />}
-              {currentSection === "app-manager" && <AppManagerView />}
-              {currentSection === "startup-items" && <StartupItemsView />}
-              {currentSection === "performance" && <PerformanceView />}
-            </motion.div>
-          </AnimatePresence>
+          <Suspense fallback={<ViewFallback />}>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={currentSection}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -2 }}
+                transition={{ duration: 0.14, ease: "easeOut" }}
+                className="h-full w-full overflow-hidden"
+              >
+                {currentSection === "smart-scan" && <SmartScanView />}
+                {currentSection === "system-junk" && <SystemJunkView />}
+                {currentSection === "developer-junk" && <DeveloperJunkView />}
+                {currentSection === "duplicates" && <DuplicatesView />}
+                {currentSection === "privacy" && <PrivacyView />}
+                {currentSection === "space-lens" && <SpaceLensView />}
+                {currentSection === "app-manager" && <AppManagerView />}
+                {currentSection === "startup-items" && <StartupItemsView />}
+                {currentSection === "performance" && <PerformanceView />}
+              </motion.div>
+            </AnimatePresence>
+          </Suspense>
         </div>
 
         {/* Ultra-minimal Midnight Footer Telemetry Strip */}
-        <footer className="h-[26px] w-full flex-shrink-0 border-t border-sky-200/[0.07] bg-[#080c14]/90 backdrop-blur-md px-5 flex items-center justify-between text-[11px] text-slate-400 select-none tabular-nums relative z-10">
-          <div className="flex items-center gap-4">
-            <span className="inline-flex items-center gap-1.5">
-              <HardDrive className="h-3 w-3 text-slate-500" />
-              <span>{primaryDisk?.name ?? "Macintosh HD"}:</span>
-              <span className="text-slate-200 font-medium">
-                {diskFree} free
-              </span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Layers className="h-3 w-3 text-slate-500" />
-              <span>RAM</span>
-              <span className="text-slate-200 font-medium">
-                {memUsedPercent.toFixed(0)}%
-              </span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Cpu className="h-3 w-3 text-slate-500" />
-              <span>CPU</span>
-              <span className="text-slate-200 font-medium">
-                {cpuUsage.toFixed(1)}%
-              </span>
-            </span>
-          </div>
-
-          <span className="inline-flex items-center gap-1.5 text-slate-500">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/80" />
-            <span>Ready</span>
-          </span>
-        </footer>
+        <FooterTelemetry />
       </main>
 
       {/* Reclaim Celebration Modal */}

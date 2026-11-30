@@ -34,12 +34,25 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
   onDiveIn,
 }) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const tooltipRef = React.useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = React.useState({
     width: 800,
     height: 520,
   });
   const [hoveredNode, setHoveredNode] = React.useState<PackedItem | null>(null);
-  const [mousePos, setMousePos] = React.useState({ x: 0, y: 0 });
+
+  const positionTooltip = React.useCallback(
+    (clientX: number, clientY: number) => {
+      const container = containerRef.current;
+      const tooltip = tooltipRef.current;
+      if (!container || !tooltip) return;
+      const rect = container.getBoundingClientRect();
+      const x = Math.min(clientX - rect.left + 14, Math.max(dimensions.width - 230, 12));
+      const y = Math.max(clientY - rect.top - 45, 12);
+      tooltip.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    },
+    [dimensions.width]
+  );
 
   React.useEffect(() => {
     const el = containerRef.current;
@@ -207,12 +220,8 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
     <div
       ref={containerRef}
       onMouseMove={(e) => {
-        if (!hoveredNode || !containerRef.current) return;
-        const rect = containerRef.current.getBoundingClientRect();
-        setMousePos({
-          x: e.clientX - rect.left,
-          y: e.clientY - rect.top,
-        });
+        if (!hoveredNode) return;
+        positionTooltip(e.clientX, e.clientY);
       }}
       className="relative w-full h-full min-w-0 min-h-0 mac-card bg-[#090d16] overflow-hidden select-none"
     >
@@ -243,14 +252,8 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
                 if (item.is_dir) onDiveIn(item);
               }}
               onMouseEnter={(e) => {
-                if (containerRef.current) {
-                  const rect = containerRef.current.getBoundingClientRect();
-                  setMousePos({
-                    x: e.clientX - rect.left,
-                    y: e.clientY - rect.top,
-                  });
-                }
                 setHoveredNode(item);
+                requestAnimationFrame(() => positionTooltip(e.clientX, e.clientY));
               }}
               onMouseLeave={() => setHoveredNode(null)}
             >
@@ -377,16 +380,20 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
       {/* macOS Popover Tooltip */}
       {hoveredNode && (
         <div
-          style={{
-            left: Math.min(mousePos.x + 14, dimensions.width - 230),
-            top: Math.max(mousePos.y - 45, 12),
-          }}
-          className="absolute z-30 pointer-events-none px-3 py-2 rounded-[9px] border border-sky-200/[0.14] bg-[#131b2c]/95 backdrop-blur-md text-slate-100 shadow-[0_12px_32px_rgba(2,6,18,0.65)] min-w-[190px] max-w-[240px]"
+          ref={tooltipRef}
+          className="absolute left-0 top-0 z-30 pointer-events-none will-change-transform px-3 py-2 rounded-[9px] border border-sky-200/[0.14] bg-[#131b2c]/95 backdrop-blur-md text-slate-100 shadow-[0_12px_32px_rgba(2,6,18,0.65)] min-w-[190px] max-w-[240px]"
         >
           <div className="flex items-center justify-between gap-2 mb-0.5">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[#64b5ff]">
-              {hoveredNode.is_dir ? "Folder" : hoveredNode.file_type}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[#64b5ff]">
+                {hoveredNode.is_dir ? "Folder" : hoveredNode.file_type}
+              </span>
+              {hoveredNode.is_protected && (
+                <span className="text-[9.5px] font-semibold uppercase tracking-wide px-1 py-[0.5px] rounded bg-amber-400/15 text-amber-300 border border-amber-300/25">
+                  Protected
+                </span>
+              )}
+            </div>
             <span className="text-[12px] font-semibold text-white/95 tabular-nums">
               {formatBytes(hoveredNode.size_bytes)}
             </span>

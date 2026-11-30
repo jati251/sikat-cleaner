@@ -17,6 +17,7 @@ import {
   CornerDownRight,
   HardDrive,
   Info,
+  Lock,
 } from "lucide-react";
 
 interface SpaceLensDetailSidebarProps {
@@ -25,6 +26,9 @@ interface SpaceLensDetailSidebarProps {
   itemCount: number;
   currentName: string;
   currentPath: string;
+  skippedCount?: number;
+  diskTotalBytes?: number;
+  diskUsedBytes?: number;
   onDiveIn: (node: LensNode) => void;
   onDeleteNode: (node: LensNode) => void;
   isDeleting: boolean;
@@ -36,6 +40,9 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
   itemCount,
   currentName,
   currentPath,
+  skippedCount = 0,
+  diskTotalBytes,
+  diskUsedBytes,
   onDiveIn,
   onDeleteNode,
   isDeleting,
@@ -86,7 +93,7 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
             <div className="pt-2.5 border-t border-white/[0.07] grid grid-cols-2 gap-2 tabular-nums">
               <div>
                 <span className="text-white/40 block text-[11px]">
-                  Total Size
+                  Scanned Size
                 </span>
                 <span className="text-white/92 font-semibold text-[13.5px]">
                   {formatBytes(totalBytes)}
@@ -99,6 +106,35 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
                 </span>
               </div>
             </div>
+
+            {diskUsedBytes !== undefined && diskTotalBytes !== undefined && (
+              <div className="pt-2.5 border-t border-white/[0.07] space-y-1.5 text-[11.5px] tabular-nums">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-white/45">Disk Used</span>
+                  <span className="text-white/85 font-medium">
+                    {formatBytes(diskUsedBytes)} / {formatBytes(diskTotalBytes)}
+                  </span>
+                </div>
+                {diskUsedBytes > totalBytes && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-white/45">
+                      Snapshots & Protected
+                    </span>
+                    <span className="text-amber-300/90 font-medium">
+                      {formatBytes(diskUsedBytes - totalBytes)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {skippedCount > 0 && (
+              <p className="pt-2 border-t border-white/[0.07] text-[11px] text-amber-300/80 leading-snug">
+                {skippedCount.toLocaleString()} protected{" "}
+                {skippedCount === 1 ? "folder" : "folders"} skipped by macOS
+                permissions.
+              </p>
+            )}
           </div>
 
           <div className="p-3 rounded-[9px] bg-black/15 border border-white/[0.05] space-y-1.5 text-[12px] text-white/50 leading-relaxed">
@@ -135,10 +171,16 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
             {getNodeIcon(selectedNode)}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 mb-0.5">
+            <div className="flex items-center flex-wrap gap-1.5 mb-0.5">
               <Badge variant={selectedNode.is_dir ? "cyan" : "emerald"}>
                 {selectedNode.is_dir ? "Folder" : selectedNode.file_type}
               </Badge>
+              {selectedNode.is_protected && (
+                <Badge variant="amber">
+                  <Lock className="h-2.5 w-2.5" />
+                  Protected
+                </Badge>
+              )}
               {selectedNode.extension && (
                 <span className="text-[11px] font-mono text-white/40">
                   .{selectedNode.extension}
@@ -172,6 +214,20 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
             />
           </div>
         </div>
+
+        {/* Protected System Path Notice */}
+        {selectedNode.is_protected && (
+          <div className="flex items-start gap-2 p-2.5 rounded-[9px] border border-amber-400/25 bg-amber-400/10 text-amber-200/90 text-[11.5px] leading-snug">
+            <Lock className="h-3.5 w-3.5 text-amber-300 flex-shrink-0 mt-0.5" />
+            <span>
+              Protected macOS path. Cannot be modified or deleted to keep your
+              system safe.
+              {selectedNode.is_dir
+                ? " Open the folder to inspect items inside."
+                : ""}
+            </span>
+          </div>
+        )}
 
         {/* Metadata Details */}
         <div className="p-3 rounded-[9px] bg-black/20 border border-white/[0.06] space-y-2 text-[12px]">
@@ -226,15 +282,29 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
           </Button>
 
           <Button
-            variant="danger"
+            variant={selectedNode.is_protected ? "secondary" : "danger"}
             size="sm"
             onClick={() => onDeleteNode(selectedNode)}
-            disabled={isDeleting}
+            disabled={isDeleting || Boolean(selectedNode.is_protected)}
             isLoading={isDeleting}
+            title={
+              selectedNode.is_protected
+                ? "Protected macOS system path cannot be deleted"
+                : undefined
+            }
             className="flex-1"
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete
+            {selectedNode.is_protected ? (
+              <>
+                <Lock className="h-3.5 w-3.5" />
+                Protected
+              </>
+            ) : (
+              <>
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </>
+            )}
           </Button>
         </div>
       </div>

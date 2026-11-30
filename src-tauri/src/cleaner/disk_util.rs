@@ -95,6 +95,7 @@ pub fn is_safe_to_delete(path_str: &str) -> bool {
         "/Volumes",
         "/private",
         "/var",
+        "/cores",
     ];
 
     for exact in forbidden_exact {

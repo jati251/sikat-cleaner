@@ -59,6 +59,10 @@ pub fn clean_items(paths: Vec<String>, use_trash: bool) -> CleanResult {
         }
     }
 
+    if deleted_count > 0 || reclaimed_bytes > 0 {
+        lens::invalidate_lens_cache();
+    }
+
     CleanResult {
         success: failed_items.is_empty(),
         reclaimed_bytes,

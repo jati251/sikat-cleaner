@@ -102,6 +102,7 @@ pub struct LensNode {
     pub extension: Option<String>,
     pub file_type: String, // "folder", "video", "archive", "document", "disk_image", "audio", "code", "other"
     pub last_modified: i64,
+    pub is_protected: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -113,6 +114,9 @@ pub struct LensFolderResponse {
     pub children: Vec<LensNode>,
     pub permission_denied: bool,
     pub error_message: Option<String>,
+    pub skipped_count: usize,
+    pub disk_total_bytes: Option<u64>,
+    pub disk_used_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

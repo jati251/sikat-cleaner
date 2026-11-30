@@ -1,3 +1,4 @@
+import type React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { safeInvoke } from "@/services/tauriClient";
 import { LargeFileItem, LensFolderResponse } from "@/types";
@@ -24,16 +25,25 @@ export function useLargeFilesQuery(
   });
 }
 
-export function useFolderLensQuery(targetPath?: string, enabled: boolean = true) {
+export function useFolderLensQuery(
+  targetPath?: string,
+  enabled: boolean = true,
+  forceRefreshRef?: React.MutableRefObject<boolean>
+) {
   return useQuery({
     queryKey: [...FOLDER_LENS_QUERY_KEY, targetPath],
     queryFn: async () => {
+      const forceRefresh = Boolean(forceRefreshRef?.current);
+      if (forceRefreshRef) {
+        forceRefreshRef.current = false;
+      }
       return await safeInvoke<LensFolderResponse>("scan_folder_lens", {
         targetPath: targetPath || null,
+        forceRefresh,
       });
     },
     enabled,
-    staleTime: 1000 * 60 * 2,
+    staleTime: 1000 * 60 * 5,
   });
 }
 

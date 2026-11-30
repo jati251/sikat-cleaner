@@ -131,8 +131,12 @@ async fn scan_large_files(
 }
 
 #[tauri::command]
-async fn scan_folder_lens(target_path: Option<String>) -> Result<LensFolderResponse, String> {
-    run_blocking(move || cleaner::lens::scan_folder_lens(target_path)).await?
+async fn scan_folder_lens(
+    target_path: Option<String>,
+    force_refresh: Option<bool>,
+) -> Result<LensFolderResponse, String> {
+    let refresh = force_refresh.unwrap_or(false);
+    run_blocking(move || cleaner::lens::scan_folder_lens(target_path, refresh)).await?
 }
 
 #[tauri::command]

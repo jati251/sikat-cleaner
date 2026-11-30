@@ -52,6 +52,8 @@ export const SpaceLensView: React.FC = () => {
   const cleanMutation = useCleanMutation();
   const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
 
+  const forceRefreshRef = React.useRef(false);
+
   const {
     data: folderData,
     isLoading: isFolderLoading,
@@ -59,7 +61,7 @@ export const SpaceLensView: React.FC = () => {
     isRefetching: isFolderRefetching,
     error: folderError,
     isError: isFolderError,
-  } = useFolderLensQuery(currentPath, viewMode === "bubble");
+  } = useFolderLensQuery(currentPath, viewMode === "bubble", forceRefreshRef);
 
   const {
     data: largeFiles = [],
@@ -101,6 +103,7 @@ export const SpaceLensView: React.FC = () => {
   };
 
   const handleRescanFolder = () => {
+    forceRefreshRef.current = true;
     refetchFolder();
     refetchFda();
   };
@@ -338,6 +341,9 @@ export const SpaceLensView: React.FC = () => {
               itemCount={folderData?.children?.length || 0}
               currentName={folderData?.current_name || "Root"}
               currentPath={folderData?.current_path || "/"}
+              skippedCount={folderData?.skipped_count || 0}
+              diskTotalBytes={folderData?.disk_total_bytes ?? undefined}
+              diskUsedBytes={folderData?.disk_used_bytes ?? undefined}
               onDiveIn={handleDiveIn}
               onDeleteNode={(node) => setNodeToDelete(node)}
               isDeleting={cleanMutation.isPending}

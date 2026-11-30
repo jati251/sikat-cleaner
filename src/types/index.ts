@@ -101,6 +101,7 @@ export interface LensNode {
   extension?: string;
   file_type: "folder" | "video" | "archive" | "document" | "disk_image" | "audio" | "code" | "other";
   last_modified: number;
+  is_protected?: boolean;
 }
 
 export interface LensFolderResponse {
@@ -111,6 +112,9 @@ export interface LensFolderResponse {
   children: LensNode[];
   permission_denied?: boolean;
   error_message?: string | null;
+  skipped_count?: number;
+  disk_total_bytes?: number | null;
+  disk_used_bytes?: number | null;
 }
 
 export interface DuplicateFile {
