@@ -179,13 +179,13 @@ pub fn uninstall_app(app_path: &str, leftover_paths: &[String]) -> Result<(), St
         ));
     }
 
-    // 1. Move the .app bundle to trash
-    delete_path(app_path, true)?;
+    // 1. Permanently delete the .app bundle
+    delete_path(app_path, false)?;
 
     // 2. Remove associated leftover paths (best-effort, collect failures)
     let mut failed_leftovers: Vec<String> = Vec::new();
     for p in leftover_paths {
-        if let Err(e) = delete_path(p, true) {
+        if let Err(e) = delete_path(p, false) {
             failed_leftovers.push(format!("{}: {}", p, e));
         }
     }
@@ -213,7 +213,7 @@ pub fn reset_app(leftover_paths: &[String]) -> Result<u64, String> {
 
     for p in leftover_paths {
         let before = get_path_size(p);
-        match delete_path(p, true) {
+        match delete_path(p, false) {
             Ok(_) => {
                 let after = get_path_size(p);
                 reclaimed += before.saturating_sub(after);

@@ -103,7 +103,7 @@ export const AppLayout: React.FC = () => {
       <Sidebar />
 
       {/* Main Window Content */}
-      <main className="flex-1 h-full flex flex-col relative overflow-hidden bg-[#0d1320]">
+      <main className="flex-1 min-w-0 h-full flex flex-col relative overflow-hidden bg-[#0d1320]">
         {/* Atmospheric section-aware ambient glow */}
         <div
           className="absolute inset-0 pointer-events-none transition-all duration-500"

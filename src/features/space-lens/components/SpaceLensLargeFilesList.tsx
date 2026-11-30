@@ -172,7 +172,7 @@ export const SpaceLensLargeFilesList: React.FC<
             isLoading={isDeleting}
           >
             <Trash2 className="h-3.5 w-3.5" />
-            Trash ({formatBytes(totalSelectedBytes)})
+            Delete ({formatBytes(totalSelectedBytes)})
           </Button>
         </div>
       </div>
@@ -202,6 +202,7 @@ export const SpaceLensLargeFilesList: React.FC<
               <div className="flex items-center gap-2.5">
                 <Checkbox
                   checked={isAllSelected}
+                  indeterminate={selectedCount > 0 && !isAllSelected}
                   onChange={(c) => (c ? selectAll() : clearAll())}
                   id="select-filtered-lens"
                 />
@@ -346,17 +347,17 @@ export const SpaceLensLargeFilesList: React.FC<
       <Modal
         isOpen={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title={`Move ${selectedCount} File(s) to Trash`}
+        title={`Permanently Delete ${selectedCount} File(s)`}
       >
         <div className="space-y-4">
           <div className="flex items-start gap-2.5 p-3 rounded-[9px] border border-[#ff453a]/25 bg-[#ff453a]/10 text-[#ff8a80] text-[12.5px] leading-snug">
             <AlertTriangle className="h-4 w-4 text-[#ff453a] flex-shrink-0 mt-0.5" />
             <span>
-              You are about to move {selectedCount} large file(s) totaling{" "}
+              You are about to permanently delete {selectedCount} large file(s) totaling{" "}
               <strong className="text-white font-semibold">
                 {formatBytes(totalSelectedBytes)}
-              </strong>{" "}
-              to your macOS Trash.
+              </strong>
+              . This action cannot be undone.
             </span>
           </div>
 
@@ -370,7 +371,7 @@ export const SpaceLensLargeFilesList: React.FC<
             </Button>
             <Button variant="danger" size="md" onClick={handleConfirmDelete}>
               <Trash2 className="h-3.5 w-3.5" />
-              Move to Trash ({formatBytes(totalSelectedBytes)})
+              Delete Permanently ({formatBytes(totalSelectedBytes)})
             </Button>
           </div>
         </div>

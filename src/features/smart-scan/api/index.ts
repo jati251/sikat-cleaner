@@ -19,7 +19,7 @@ export function useCleanMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ paths, useTrash = true }: { paths: string[]; useTrash?: boolean }) => {
+    mutationFn: async ({ paths, useTrash = false }: { paths: string[]; useTrash?: boolean }) => {
       return await safeInvoke<CleanResult>("clean_items", { paths, useTrash });
     },
     onSuccess: () => {

@@ -64,6 +64,7 @@ export const CleanItemList: React.FC<CleanItemListProps> = ({
 
   const isAllSelected =
     items.length > 0 && visibleSelectedCount === items.length;
+  const isSomeSelected = visibleSelectedCount > 0 && !isAllSelected;
 
   if (items.length === 0) {
     return <EmptyState title={emptyTitle} description={emptyDescription} />;
@@ -76,6 +77,7 @@ export const CleanItemList: React.FC<CleanItemListProps> = ({
         <div className="flex items-center gap-2.5">
           <Checkbox
             checked={isAllSelected}
+            indeterminate={isSomeSelected}
             onChange={(checked) => (checked ? onSelectAll() : onClearAll())}
             id="select-filtered-clean"
           />

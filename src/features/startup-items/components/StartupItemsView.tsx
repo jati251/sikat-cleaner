@@ -306,7 +306,7 @@ export const StartupItemsView: React.FC = () => {
             <div className="flex items-start gap-2.5 p-3 rounded-[9px] border border-[#ff9f0a]/25 bg-[#ff9f0a]/10 text-[#ffd180] text-[12.5px] leading-snug">
               <AlertTriangle className="h-4 w-4 text-[#ff9f0a] flex-shrink-0 mt-0.5" />
               <span>
-                This will move the launch agent plist to macOS Trash. Consider
+                This will permanently delete the launch agent plist. Consider
                 disabling it first if you might need it again.
               </span>
             </div>
@@ -338,7 +338,7 @@ export const StartupItemsView: React.FC = () => {
                 isLoading={removeMutation.isPending}
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Move to Trash
+                Delete Permanently
               </Button>
             </div>
           </div>

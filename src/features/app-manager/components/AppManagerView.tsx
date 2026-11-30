@@ -173,7 +173,7 @@ export const AppManagerView: React.FC = () => {
     setOrphanStatus(null);
 
     try {
-      const res = await cleanMutation.mutateAsync({ paths, useTrash: true });
+      const res = await cleanMutation.mutateAsync({ paths, useTrash: false });
       clearAllOrphans();
       if (res.reclaimed_bytes > 0) {
         setLastReclaimed(res.reclaimed_bytes);
@@ -200,7 +200,7 @@ export const AppManagerView: React.FC = () => {
       <OperationProgressModal
         isOpen={cleanMutation.isPending}
         title="Cleaning Orphaned Leftovers"
-        stage="Moving residual folders from uninstalled apps to Trash…"
+        stage="Permanently removing residual folders from uninstalled apps…"
         indeterminate={true}
         subdetail={`${selectedOrphanCount} items (${formatBytes(selectedOrphanBytes)})`}
       />
@@ -507,9 +507,9 @@ export const AppManagerView: React.FC = () => {
                 <AlertTriangle className="h-4 w-4 text-[#ff9f0a] flex-shrink-0 mt-0.5" />
                 <div>
                   <strong className="text-[#ffb340] font-semibold block mb-0.5">
-                    Move to Trash
+                    Permanent Removal
                   </strong>
-                  The application bundle and all associated user data, caches, and preferences will be moved to macOS Trash.
+                  The application bundle and all associated user data, caches, and preferences will be permanently deleted and cannot be recovered.
                 </div>
               </div>
 
@@ -597,7 +597,7 @@ export const AppManagerView: React.FC = () => {
                 <strong className="text-[#5ac8fa] font-semibold block mb-0.5">
                   Factory Reset App Data
                 </strong>
-                Keeps <strong>{appToReset.name}.app</strong> installed while moving {appToReset.leftover_paths.length} cache, preference, and support items ({formatBytes(appToReset.leftovers_size)}) to Trash.
+                Keeps <strong>{appToReset.name}.app</strong> installed while permanently deleting {appToReset.leftover_paths.length} cache, preference, and support items ({formatBytes(appToReset.leftovers_size)}).
               </div>
             </div>
 

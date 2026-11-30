@@ -86,7 +86,7 @@ export const SmartScanView: React.FC = () => {
     try {
       const result = await cleanMutation.mutateAsync({
         paths: pathsToClean,
-        useTrash: true,
+        useTrash: false,
       });
 
       if (result.reclaimed_bytes > 0) {

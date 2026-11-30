@@ -42,19 +42,30 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
   const [mousePos, setMousePos] = React.useState({ x: 0, y: 0 });
 
   React.useEffect(() => {
-    if (!containerRef.current) return;
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateSize = (width: number, height: number) => {
+      if (width > 100 && height > 100) {
+        const nextW = Math.floor(width);
+        const nextH = Math.floor(height);
+        setDimensions((prev) =>
+          prev.width === nextW && prev.height === nextH
+            ? prev
+            : { width: nextW, height: nextH }
+        );
+      }
+    };
+
+    const rect = el.getBoundingClientRect();
+    updateSize(rect.width, rect.height);
+
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const { width, height } = entry.contentRect;
-        if (width > 200 && height > 200) {
-          setDimensions({
-            width: Math.floor(width),
-            height: Math.floor(height),
-          });
-        }
+        updateSize(entry.contentRect.width, entry.contentRect.height);
       }
     });
-    observer.observe(containerRef.current);
+    observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
@@ -203,13 +214,12 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
           y: e.clientY - rect.top,
         });
       }}
-      className="relative w-full h-full min-h-[420px] mac-card bg-[#090d16] overflow-hidden flex items-center justify-center select-none"
+      className="relative w-full h-full min-w-0 min-h-0 mac-card bg-[#090d16] overflow-hidden select-none"
     >
       <svg
-        width={dimensions.width}
-        height={dimensions.height}
-        className="overflow-visible"
+        className="absolute inset-0 w-full h-full overflow-visible"
         viewBox={`0 0 ${dimensions.width} ${dimensions.height}`}
+        preserveAspectRatio="xMidYMid meet"
       >
         {packedItems.map((item) => {
           const isSelected = item.id === selectedNodeId;

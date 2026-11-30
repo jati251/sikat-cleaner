@@ -154,5 +154,5 @@ pub fn remove_startup_item(path_str: &str) -> Result<(), String> {
             path_str
         ));
     }
-    delete_path(path_str, true)
+    delete_path(path_str, false)
 }

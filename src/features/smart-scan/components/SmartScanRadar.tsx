@@ -184,7 +184,7 @@ export const SmartScanRadar: React.FC<SmartScanRadarProps> = ({
 
       <p className="text-[13px] text-white/50 max-w-[460px] mb-6 leading-relaxed">
         {isCleaning
-          ? "Safely moving selected caches, build artifacts, and temporary logs to Trash."
+          ? "Permanently deleting selected caches, build artifacts, and temporary logs."
           : isScanning
           ? SCAN_STAGES[stageIdx]
           : scanCompleted

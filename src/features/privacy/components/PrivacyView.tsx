@@ -67,7 +67,7 @@ export const PrivacyView: React.FC = () => {
     try {
       const res = await cleanMutation.mutateAsync({
         paths: selectedPaths,
-        useTrash: true,
+        useTrash: false,
       });
       clearAll();
       if (res.reclaimed_bytes > 0) {
@@ -94,7 +94,7 @@ export const PrivacyView: React.FC = () => {
       <OperationProgressModal
         isOpen={cleanMutation.isPending}
         title="Clearing Privacy Traces"
-        stage="Moving selected browser histories, cookies, and activity lists to Trash…"
+        stage="Permanently deleting selected browser histories, cookies, and activity lists…"
         indeterminate={true}
         subdetail={`${selectedCount} traces (${formatBytes(totalSelectedBytes)})`}
       />
@@ -187,7 +187,7 @@ export const PrivacyView: React.FC = () => {
           <div className="flex items-start gap-2.5 p-3 rounded-[9px] bg-[#ff9f0a]/10 border border-[#ff9f0a]/25 text-[#ffb340] text-[12.5px]">
             <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5" />
             <span>
-              Clearing cookies will sign you out of websites. Selected files ({formatBytes(totalSelectedBytes)}) will be moved to macOS Trash.
+              Clearing cookies will sign you out of websites. Selected files ({formatBytes(totalSelectedBytes)}) will be permanently deleted and cannot be recovered.
             </span>
           </div>
           <div className="flex items-center justify-end gap-2 pt-1">

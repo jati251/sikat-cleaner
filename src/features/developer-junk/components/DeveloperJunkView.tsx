@@ -129,7 +129,7 @@ export const DeveloperJunkView: React.FC = () => {
     try {
       const res = await cleanMutation.mutateAsync({
         paths: selectedPaths,
-        useTrash: true,
+        useTrash: false,
       });
 
       const failedPaths = new Set(

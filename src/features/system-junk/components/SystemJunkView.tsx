@@ -70,7 +70,7 @@ export const SystemJunkView: React.FC = () => {
     try {
       const res = await cleanMutation.mutateAsync({
         paths: selectedPaths,
-        useTrash: true,
+        useTrash: false,
       });
       clearAll();
       if (res.reclaimed_bytes > 0) {
@@ -97,7 +97,7 @@ export const SystemJunkView: React.FC = () => {
       <OperationProgressModal
         isOpen={cleanMutation.isPending}
         title="Cleaning System Junk"
-        stage="Moving application caches and temporary log archives to Trash…"
+        stage="Permanently deleting application caches and temporary log archives…"
         indeterminate={true}
         subdetail={`${selectedCount} items (${formatBytes(totalSelectedBytes)})`}
       />

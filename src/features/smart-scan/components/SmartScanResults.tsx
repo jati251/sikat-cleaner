@@ -58,6 +58,11 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
     summary.items.length > 0 &&
     summary.items.every((i) => selectedSet.has(i.id));
 
+  const isSomeSelected =
+    summary.items.length > 0 &&
+    !isAllSelected &&
+    summary.items.some((i) => selectedSet.has(i.id));
+
   const getCategoryIcon = (category: string) => {
     if (
       category.includes("Xcode") ||
@@ -79,6 +84,7 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
         <div className="flex items-center gap-2.5">
           <Checkbox
             checked={isAllSelected}
+            indeterminate={isSomeSelected}
             onChange={(checked) => (checked ? onSelectAll() : onClearAll())}
             id="select-all-smart"
           />
@@ -107,6 +113,10 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
           const allCatSelected =
             catItemIds.length > 0 &&
             catItemIds.every((id) => selectedSet.has(id));
+          const someCatSelected =
+            catItemIds.length > 0 &&
+            !allCatSelected &&
+            catItemIds.some((id) => selectedSet.has(id));
 
           return (
             <div key={catName} className="mac-group">
@@ -123,6 +133,7 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
                   />
                   <Checkbox
                     checked={allCatSelected}
+                    indeterminate={someCatSelected}
                     onChange={(checked) => onToggleMany(catItemIds, checked)}
                   />
                   <div className="h-7 w-7 rounded-[7px] bg-white/[0.05] border border-white/[0.07] flex items-center justify-center flex-shrink-0">

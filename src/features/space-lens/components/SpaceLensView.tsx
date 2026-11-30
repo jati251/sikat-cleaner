@@ -115,7 +115,7 @@ export const SpaceLensView: React.FC = () => {
     try {
       const res = await cleanMutation.mutateAsync({
         paths: [target.path],
-        useTrash: true,
+        useTrash: false,
       });
       setSelectedNode(null);
       if (res.reclaimed_bytes > 0) {
@@ -123,7 +123,7 @@ export const SpaceLensView: React.FC = () => {
       }
       if (res.failed_items.length > 0) {
         setStatusMessage({
-          text: `Could not move to Trash: ${res.failed_items[0]}`,
+          text: `Could not delete item: ${res.failed_items[0]}`,
           variant: "warn",
         });
       }
@@ -143,7 +143,7 @@ export const SpaceLensView: React.FC = () => {
     try {
       const res = await cleanMutation.mutateAsync({
         paths,
-        useTrash: true,
+        useTrash: false,
       });
       if (res.reclaimed_bytes > 0) {
         setLastReclaimed(res.reclaimed_bytes);
@@ -170,8 +170,8 @@ export const SpaceLensView: React.FC = () => {
 
       <OperationProgressModal
         isOpen={cleanMutation.isPending}
-        title="Moving to Trash"
-        stage="Sending selected item(s) to macOS Trash…"
+        title="Permanently Deleting"
+        stage="Permanently removing selected item(s)…"
         indeterminate={true}
         subdetail={deletingTargetLabel}
       />
@@ -241,7 +241,7 @@ export const SpaceLensView: React.FC = () => {
 
       {/* VIEW MODE 1: Interactive Bubble Map */}
       {viewMode === "bubble" && (
-        <div className="flex-1 flex flex-col min-h-0 space-y-3">
+        <div className="flex-1 flex flex-col min-h-0 min-w-0 space-y-3">
           <SpaceLensBreadcrumbs
             currentPath={folderData?.current_path || "/"}
             parentPath={folderData?.parent_path}
@@ -270,8 +270,8 @@ export const SpaceLensView: React.FC = () => {
             </div>
           )}
 
-          <div className="flex-1 flex items-stretch gap-3.5 min-h-0 overflow-hidden">
-            <div className="flex-1 h-full min-h-0 relative">
+          <div className="flex-1 flex items-stretch gap-3.5 min-h-0 min-w-0 overflow-hidden">
+            <div className="flex-1 min-w-0 h-full min-h-0 relative">
               {isFolderLoading || isFolderRefetching ? (
                 <LoadingState
                   title="Computing Space Lens"
@@ -363,15 +363,15 @@ export const SpaceLensView: React.FC = () => {
         <Modal
           isOpen={Boolean(nodeToDelete)}
           onClose={() => setNodeToDelete(null)}
-          title={`Move "${nodeToDelete.name}" to Trash`}
+          title={`Permanently Delete "${nodeToDelete.name}"`}
         >
           <div className="space-y-4">
             <div className="flex items-start gap-2.5 p-3 rounded-[9px] border border-[#ff453a]/25 bg-[#ff453a]/10 text-[#ff8a80] text-[12.5px] leading-snug">
               <AlertTriangle className="h-4 w-4 text-[#ff453a] flex-shrink-0 mt-0.5" />
               <span>
                 {nodeToDelete.is_dir
-                  ? "This will move the selected folder and all of its contents to macOS Trash."
-                  : "This will move the selected file to macOS Trash."}
+                  ? "This will permanently delete the selected folder and all of its contents. This action cannot be undone."
+                  : "This will permanently delete the selected file. This action cannot be undone."}
               </span>
             </div>
 
@@ -397,7 +397,7 @@ export const SpaceLensView: React.FC = () => {
                 size="md"
                 onClick={handleConfirmDeleteNode}
               >
-                Move to Trash ({formatBytes(nodeToDelete.size_bytes)})
+                Delete Permanently ({formatBytes(nodeToDelete.size_bytes)})
               </Button>
             </div>
           </div>

@@ -61,8 +61,8 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
 
   if (!selectedNode) {
     return (
-      <div className="w-[272px] h-full mac-card p-3.5 flex flex-col justify-between flex-shrink-0">
-        <div className="space-y-3">
+      <div className="w-[248px] xl:w-[272px] h-full min-h-0 mac-card p-3.5 flex flex-col justify-between flex-shrink-0 overflow-hidden">
+        <div className="space-y-3 overflow-y-auto mac-scroll pr-0.5">
           <div className="flex items-center gap-1.5 text-white/45 text-[11px] font-semibold uppercase tracking-wide">
             <Info className="h-3.5 w-3.5 text-[#0a84ff]" />
             <span>Inspector</span>
@@ -127,7 +127,7 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
     totalBytes > 0 ? (selectedNode.size_bytes / totalBytes) * 100 : 0;
 
   return (
-    <div className="w-[272px] h-full mac-card p-3.5 flex flex-col justify-between flex-shrink-0">
+    <div className="w-[248px] xl:w-[272px] h-full min-h-0 mac-card p-3.5 flex flex-col justify-between flex-shrink-0 overflow-hidden">
       <div className="space-y-3 overflow-y-auto mac-scroll pr-0.5">
         {/* Header Icon + Name */}
         <div className="flex items-start gap-2.5">
@@ -234,7 +234,7 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
             className="flex-1"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            Trash
+            Delete
           </Button>
         </div>
       </div>

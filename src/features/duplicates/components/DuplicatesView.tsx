@@ -95,7 +95,7 @@ export const DuplicatesView: React.FC = () => {
     try {
       const res = await cleanMutation.mutateAsync({
         paths,
-        useTrash: true,
+        useTrash: false,
       });
       clearAll();
       if (res.reclaimed_bytes > 0) {
@@ -122,7 +122,7 @@ export const DuplicatesView: React.FC = () => {
       <OperationProgressModal
         isOpen={cleanMutation.isPending}
         title="Removing Duplicate Files"
-        stage="Moving redundant copies safely to macOS Trash…"
+        stage="Permanently removing redundant duplicate copies…"
         indeterminate={true}
         subdetail={`${selectedCount} copies (${formatBytes(totalSelectedBytes)})`}
       />
@@ -132,7 +132,7 @@ export const DuplicatesView: React.FC = () => {
         iconColor="text-[#ff9f0a]"
         iconBg="bg-[#ff9f0a]/12 border-[#ff9f0a]/20"
         title="Duplicate Files Finder"
-        description="SHA-256 verified duplicate scanner. Keep originals and safely move redundant copies to Trash."
+        description="SHA-256 verified duplicate scanner. Keep originals and permanently delete redundant copies."
         actions={
           <>
             <Button
@@ -161,7 +161,7 @@ export const DuplicatesView: React.FC = () => {
               isLoading={cleanMutation.isPending}
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Trash ({formatBytes(totalSelectedBytes)})
+              Delete ({formatBytes(totalSelectedBytes)})
             </Button>
           </>
         }
@@ -316,13 +316,13 @@ export const DuplicatesView: React.FC = () => {
       <Modal
         isOpen={confirmOpen}
         onClose={() => setConfirmOpen(false)}
-        title={`Move ${selectedCount} Duplicate(s) to Trash`}
+        title={`Permanently Delete ${selectedCount} Duplicate(s)`}
       >
         <div className="space-y-4">
           <div className="flex items-start gap-2.5 p-3 rounded-[9px] bg-[#ff453a]/10 border border-[#ff453a]/25 text-[#ff6961] text-[12.5px]">
             <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5" />
             <span>
-              Move {selectedCount} selected file(s) ({formatBytes(totalSelectedBytes)}) to macOS Trash?
+              Permanently delete {selectedCount} selected file(s) ({formatBytes(totalSelectedBytes)})? This action cannot be undone.
             </span>
           </div>
           <div className="flex items-center justify-end gap-2 pt-1">
@@ -331,7 +331,7 @@ export const DuplicatesView: React.FC = () => {
             </Button>
             <Button variant="danger" size="sm" onClick={handleConfirmDelete}>
               <Trash2 className="h-3.5 w-3.5" />
-              Confirm Trash
+              Confirm Delete
             </Button>
           </div>
         </div>
