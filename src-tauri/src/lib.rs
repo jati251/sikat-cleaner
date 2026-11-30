@@ -86,7 +86,7 @@ async fn scan_project_artifacts(
     artifact_names: Vec<String>,
 ) -> Result<Vec<CleanItem>, String> {
     run_blocking(move || cleaner::dev_junk::scan_project_artifacts(&root_path, &artifact_names))
-        .await
+        .await?
 }
 
 #[tauri::command]
@@ -94,7 +94,7 @@ async fn scan_duplicates(
     target_dir: Option<String>,
     min_size_mb: Option<u64>,
 ) -> Result<DuplicateScanSummary, String> {
-    run_blocking(move || cleaner::duplicates::scan_duplicates(target_dir, min_size_mb)).await
+    run_blocking(move || cleaner::duplicates::scan_duplicates(target_dir, min_size_mb)).await?
 }
 
 #[tauri::command]

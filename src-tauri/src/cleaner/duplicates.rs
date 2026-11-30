@@ -51,12 +51,22 @@ fn hash_file_full(path: &Path) -> Option<String> {
 pub fn scan_duplicates(
     target_dir: Option<String>,
     min_size_mb: Option<u64>,
-) -> DuplicateScanSummary {
-    let min_bytes = min_size_mb.unwrap_or(1) * 1_000_000; // Default 1 MB (SI)
+) -> Result<DuplicateScanSummary, String> {
+    let min_bytes = min_size_mb.unwrap_or(1).max(1) * 1_000_000; // Default/min 1 MB (SI)
 
     let base_paths: Vec<PathBuf> = if let Some(custom) = target_dir.filter(|s| !s.trim().is_empty())
     {
-        vec![expand_path(custom)]
+        let expanded = expand_path(custom);
+        if !expanded.exists() {
+            return Err(format!("Directory does not exist: {}", expanded.display()));
+        }
+        if !expanded.is_dir() {
+            return Err(format!("Path is not a directory: {}", expanded.display()));
+        }
+        if let Err(e) = std::fs::read_dir(&expanded) {
+            return Err(format!("Cannot read directory {}: {}", expanded.display(), e));
+        }
+        vec![expanded]
     } else if let Some(home) = dirs::home_dir() {
         vec![
             home.join("Downloads"),
@@ -65,7 +75,7 @@ pub fn scan_duplicates(
             home.join("Pictures"),
         ]
     } else {
-        return empty_duplicate_summary();
+        return Ok(empty_duplicate_summary());
     };
 
     // Stage 1: Collect candidate files grouped by exact size
@@ -213,12 +223,12 @@ pub fn scan_duplicates(
     let total_duplicate_files = groups.iter().map(|g| g.files.len() - 1).sum();
     let total_wasted_bytes = groups.iter().map(|g| g.wasted_bytes).sum();
 
-    DuplicateScanSummary {
+    Ok(DuplicateScanSummary {
         total_groups,
         total_duplicate_files,
         total_wasted_bytes,
         groups,
-    }
+    })
 }
 
 fn empty_duplicate_summary() -> DuplicateScanSummary {
@@ -258,10 +268,13 @@ mod tests {
             .write_all(&diff_payload)
             .unwrap();
 
-        let summary = scan_duplicates(Some(tmp.to_string_lossy().to_string()), Some(1));
+        let summary = scan_duplicates(Some(tmp.to_string_lossy().to_string()), Some(1)).unwrap();
         assert_eq!(summary.total_groups, 1);
         assert_eq!(summary.total_duplicate_files, 1);
         assert_eq!(summary.total_wasted_bytes, 1_100_000);
+
+        let err = scan_duplicates(Some("/definitely_missing_xyz_999".to_string()), Some(1));
+        assert!(err.is_err());
 
         let _ = fs::remove_dir_all(&tmp);
     }

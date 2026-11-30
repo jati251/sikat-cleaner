@@ -33,9 +33,15 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
     Record<string, boolean>
   >({
     "User Application Caches": true,
+    "Browser Caches": true,
+    "Communication & Media": true,
     "Xcode Junk": true,
     "Package Managers": true,
-    "Trash Bins": true,
+    "IDE & Editor Caches": true,
+    "Containers & Runtimes": true,
+    "App State & Temp": false,
+    "Old Installers": false,
+    "Trash Bins": false,
     "System Logs": false,
   });
 
@@ -123,9 +129,14 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
                     {getCategoryIcon(catName)}
                   </div>
                   <div className="min-w-0">
-                    <h4 className="text-[13px] font-medium text-white/92 truncate leading-tight">
-                      {catName}
-                    </h4>
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-[13px] font-medium text-white/92 truncate leading-tight">
+                        {catName}
+                      </h4>
+                      {catData.items.some((i) => !i.is_safe_to_delete) && (
+                        <Badge variant="amber">Review</Badge>
+                      )}
+                    </div>
                     <span className="text-[11.5px] text-white/45 tabular-nums">
                       {catData.count} {catData.count === 1 ? "item" : "items"}
                     </span>

@@ -57,7 +57,11 @@ export const SmartScanView: React.FC = () => {
           variant: "danger",
         });
       } else if (res.data?.items) {
-        setSelectedIds(res.data.items.map((i) => i.id));
+        // Only auto-select items verified as safe to delete (caches, logs, build temp);
+        // review items like Old Installers, Xcode Archives, or Trash require explicit user opt-in.
+        setSelectedIds(
+          res.data.items.filter((i) => i.is_safe_to_delete).map((i) => i.id)
+        );
       }
     } catch (e) {
       setStatusMessage({

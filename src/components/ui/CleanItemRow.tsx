@@ -38,6 +38,11 @@ export const CleanItemRow: React.FC<CleanItemRowProps> = ({
             <span className="text-[13px] font-medium text-white/92 truncate">
               {item.title}
             </span>
+            {!item.is_safe_to_delete && (
+              <Badge variant="amber" className="flex-shrink-0">
+                Review
+              </Badge>
+            )}
             {showCategoryBadge && item.category && (
               <Badge variant={badgeVariant} className="flex-shrink-0">
                 {item.category}

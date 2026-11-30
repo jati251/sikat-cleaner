@@ -200,13 +200,13 @@ const STATIC_SYSTEM_TARGETS: &[StaticSystemTarget] = &[
         icon: "logs",
         min_bytes: 1,
     },
-    // Trash Bin
+    // Trash Bin (unchecked by default in Smart Care because emptying Trash is permanent)
     StaticSystemTarget {
         id: "macos-trash-bin",
         rel_path: ".Trash",
         title: "Trash Bin",
         category: "Trash Bins",
-        description: "Deleted files currently sitting in macOS Trash",
+        description: "Deleted files currently sitting in macOS Trash (emptying is permanent)",
         icon: "trash-2",
         min_bytes: 1,
     },
@@ -275,7 +275,8 @@ pub fn scan_system_junk() -> ScanSummary {
             let size = get_path_size(&path);
             if size >= target.min_bytes {
                 let path_str = path.to_string_lossy().to_string();
-                let safe = is_safe_to_delete(&path_str);
+                let is_permanent_trash = target.id == "macos-trash-bin";
+                let safe = is_safe_to_delete(&path_str) && !is_permanent_trash;
                 Some(CleanItem {
                     id: target.id.to_string(),
                     title: target.title.to_string(),
@@ -368,9 +369,10 @@ fn scan_old_installers(downloads_dir: &Path) -> Vec<CleanItem> {
                 category: "Old Installers".to_string(),
                 path: path_str,
                 size_bytes: size,
-                is_safe_to_delete: true,
+                // User might still want downloaded .dmg/.iso/.pkg files, so require manual review
+                is_safe_to_delete: false,
                 description: format!(
-                    "Downloaded .{} installer package in ~/Downloads",
+                    "Downloaded .{} installer package in ~/Downloads (review before trashing)",
                     ext
                 ),
                 icon: Some("disc".to_string()),

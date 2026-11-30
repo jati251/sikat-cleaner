@@ -38,10 +38,13 @@ export const DuplicatesView: React.FC = () => {
     variant: "danger" | "warn";
   } | null>(null);
 
-  const { data: summary, isLoading, refetch, isRefetching } = useDuplicatesQuery(
-    activeTargetDir,
-    minSizeMb
-  );
+  const {
+    data: summary,
+    isLoading,
+    refetch,
+    isRefetching,
+    error: scanError,
+  } = useDuplicatesQuery(activeTargetDir, minSizeMb);
   const cleanMutation = useCleanMutation();
   const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
 
@@ -164,10 +167,10 @@ export const DuplicatesView: React.FC = () => {
         }
       />
 
-      {statusMessage && (
+      {(scanError || statusMessage) && (
         <ErrorBanner
-          message={statusMessage.text}
-          variant={statusMessage.variant}
+          message={scanError ? String(scanError) : statusMessage!.text}
+          variant={scanError ? "danger" : statusMessage!.variant}
           onDismiss={() => setStatusMessage(null)}
         />
       )}

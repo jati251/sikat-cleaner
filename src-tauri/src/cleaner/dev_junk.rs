@@ -269,11 +269,11 @@ const STATIC_DEV_TARGETS: &[StaticDevTarget] = &[
     },
     // Containers & Runtimes
     StaticDevTarget {
-        id: "docker-buildx-cache",
-        rel_path: ".docker/buildx",
-        title: "Docker Buildx Metadata & Cache",
+        id: "docker-buildx-activity",
+        rel_path: ".docker/buildx/activity",
+        title: "Docker Buildx Activity Logs",
         category: "Containers & Runtimes",
-        description: "Buildx builder logs and local build state in ~/.docker/buildx",
+        description: "Historical buildx build records (preserves your builder configs)",
         icon: "box",
     },
     StaticDevTarget {
@@ -411,7 +411,9 @@ pub fn scan_developer_junk() -> ScanSummary {
             let size = get_path_size(&path);
             if size > 1024 * 1024 {
                 let path_str = path.to_string_lossy().to_string();
-                let safe = is_safe_to_delete(&path_str);
+                // Xcode Archives contain release .xcarchive & dSYMs — require manual review
+                let is_review_item = target.id == "xcode-archives";
+                let safe = is_safe_to_delete(&path_str) && !is_review_item;
                 Some(CleanItem {
                     id: target.id.to_string(),
                     title: target.title.to_string(),
@@ -435,10 +437,19 @@ pub fn scan_developer_junk() -> ScanSummary {
 
 /// Scan project directories for build/dependency artifact folders
 /// (e.g. `node_modules`, Rust `target`, `.next`, `.venv`, `__pycache__`, `dist`).
-pub fn scan_project_artifacts(root_path: &str, artifact_names: &[String]) -> Vec<CleanItem> {
+pub fn scan_project_artifacts(
+    root_path: &str,
+    artifact_names: &[String],
+) -> Result<Vec<CleanItem>, String> {
     let root = expand_path(root_path);
-    if !root.exists() || !root.is_dir() {
-        return Vec::new();
+    if !root.exists() {
+        return Err(format!("Directory does not exist: {}", root.display()));
+    }
+    if !root.is_dir() {
+        return Err(format!("Path is not a directory: {}", root.display()));
+    }
+    if let Err(e) = fs::read_dir(&root) {
+        return Err(format!("Cannot read directory {}: {}", root.display(), e));
     }
 
     let targets: Vec<&str> = if artifact_names.is_empty() {
@@ -535,12 +546,12 @@ pub fn scan_project_artifacts(root_path: &str, artifact_names: &[String]) -> Vec
         .collect();
 
     items.sort_by_key(|b| std::cmp::Reverse(b.size_bytes));
-    items
+    Ok(items)
 }
 
 /// Backwards-compatible wrapper for scanning `node_modules` only
 pub fn scan_project_node_modules(root_path: &str) -> Vec<CleanItem> {
-    scan_project_artifacts(root_path, &["node_modules".to_string()])
+    scan_project_artifacts(root_path, &["node_modules".to_string()]).unwrap_or_default()
 }
 
 #[cfg(test)]

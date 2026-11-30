@@ -124,10 +124,22 @@ pub fn toggle_startup_item(path_str: &str, enable: bool) -> Result<(), String> {
             .strip_suffix(".disabled")
             .or_else(|| path_str.strip_suffix(".bak"))
         {
+            if Path::new(new_path).exists() {
+                return Err(format!(
+                    "Cannot enable: an active plist already exists at {}",
+                    new_path
+                ));
+            }
             fs::rename(&path, new_path).map_err(|e| e.to_string())?;
         }
     } else if !path_str.ends_with(".disabled") && !path_str.ends_with(".bak") {
         let new_path = format!("{}.disabled", path_str);
+        if Path::new(&new_path).exists() {
+            return Err(format!(
+                "Cannot disable: a disabled backup already exists at {}",
+                new_path
+            ));
+        }
         fs::rename(&path, new_path).map_err(|e| e.to_string())?;
     }
 

@@ -114,6 +114,15 @@ fn inspect_app_bundle(app_path: &Path) -> Option<AppItem> {
     })
 }
 
+fn is_safe_single_segment(s: &str) -> bool {
+    let trimmed = s.trim();
+    !trimmed.is_empty()
+        && trimmed != "."
+        && trimmed != ".."
+        && !trimmed.contains('/')
+        && !trimmed.contains('\\')
+}
+
 /// Deep Pearcleaner-style scan for associated data in ~/Library for an application
 fn find_app_leftovers(name: &str, bundle_id: &str) -> (Vec<String>, u64) {
     let mut paths = Vec::new();
@@ -124,28 +133,32 @@ fn find_app_leftovers(name: &str, bundle_id: &str) -> (Vec<String>, u64) {
     };
 
     let library = home.join("Library");
-    let candidates = [
-        library.join("Application Support").join(name),
-        library.join("Application Support").join(bundle_id),
-        library.join("Caches").join(bundle_id),
-        library.join("Caches").join(name),
-        library
-            .join("Preferences")
-            .join(format!("{}.plist", bundle_id)),
-        library
-            .join("Saved Application State")
-            .join(format!("{}.savedState", bundle_id)),
-        library.join("Containers").join(bundle_id),
-        library.join("HTTPStorages").join(bundle_id),
-        library.join("WebKit").join(bundle_id),
-        library.join("Logs").join(name),
-        library.join("Logs").join(bundle_id),
-    ];
+    let mut candidates: Vec<PathBuf> = Vec::new();
+
+    if is_safe_single_segment(name) {
+        candidates.push(library.join("Application Support").join(name));
+        candidates.push(library.join("Caches").join(name));
+        candidates.push(library.join("Logs").join(name));
+    }
+    if is_safe_single_segment(bundle_id) {
+        candidates.push(library.join("Application Support").join(bundle_id));
+        candidates.push(library.join("Caches").join(bundle_id));
+        candidates.push(library.join("Preferences").join(format!("{}.plist", bundle_id)));
+        candidates.push(
+            library
+                .join("Saved Application State")
+                .join(format!("{}.savedState", bundle_id)),
+        );
+        candidates.push(library.join("Containers").join(bundle_id));
+        candidates.push(library.join("HTTPStorages").join(bundle_id));
+        candidates.push(library.join("WebKit").join(bundle_id));
+        candidates.push(library.join("Logs").join(bundle_id));
+    }
 
     for candidate in &candidates {
         if candidate.exists() {
             let path_str = candidate.to_string_lossy().to_string();
-            if !paths.contains(&path_str) {
+            if is_safe_to_delete(&path_str) && !paths.contains(&path_str) {
                 let size = get_path_size(candidate);
                 paths.push(path_str);
                 total_size += size;
