@@ -179,7 +179,7 @@ fn build_app_menu<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> tauri::Result<tauri::menu::Menu<R>> {
     let about_meta = AboutMetadata {
-        name: Some("Cekcok Sikat Cleaner".into()),
+        name: Some("Sikat Cleaner".into()),
         version: Some(app.package_info().version.to_string()),
         comments: Some("Fast, free native macOS system cleaner & storage utility.".into()),
         ..Default::default()
@@ -188,22 +188,22 @@ fn build_app_menu<R: tauri::Runtime>(
     let check_updates_app = MenuItemBuilder::with_id("action-check-updates", "Check for Updates…")
         .build(app)?;
 
-    // 1. App Menu (Cekcok Sikat Cleaner)
-    let app_submenu = SubmenuBuilder::new(app, "Cekcok Sikat Cleaner")
+    // 1. App Menu (Sikat Cleaner)
+    let app_submenu = SubmenuBuilder::new(app, "Sikat Cleaner")
         .item(&PredefinedMenuItem::about(
             app,
-            Some("About Cekcok Sikat Cleaner"),
+            Some("About Sikat Cleaner"),
             Some(about_meta),
         )?)
         .item(&check_updates_app)
         .separator()
         .item(&PredefinedMenuItem::services(app, None)?)
         .separator()
-        .item(&PredefinedMenuItem::hide(app, Some("Hide Cekcok Sikat Cleaner"))?)
+        .item(&PredefinedMenuItem::hide(app, Some("Hide Sikat Cleaner"))?)
         .item(&PredefinedMenuItem::hide_others(app, None)?)
         .item(&PredefinedMenuItem::show_all(app, None)?)
         .separator()
-        .item(&PredefinedMenuItem::quit(app, Some("Quit Cekcok Sikat Cleaner"))?)
+        .item(&PredefinedMenuItem::quit(app, Some("Quit Sikat Cleaner"))?)
         .build()?;
 
     // 2. Tools Menu (Cleaner Actions)

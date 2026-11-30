@@ -79,6 +79,7 @@ const PROTECTED_PROCESS_NAMES: &[&str] = &[
     "opendirectoryd",
     "usereventagent",
     "tauri-app",
+    "sikat cleaner",
     "cekcok sikat cleaner",
 ];
 

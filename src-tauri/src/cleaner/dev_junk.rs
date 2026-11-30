@@ -411,8 +411,8 @@ pub fn scan_developer_junk() -> ScanSummary {
             let size = get_path_size(&path);
             if size > 1024 * 1024 {
                 let path_str = path.to_string_lossy().to_string();
-                // Xcode Archives contain release .xcarchive & dSYMs — require manual review
-                let is_review_item = target.id == "xcode-archives";
+                // Xcode Archives (dSYMs) and PNPM Store (can back global pnpm binaries) require manual review
+                let is_review_item = target.id == "xcode-archives" || target.id == "pnpm-store";
                 let safe = is_safe_to_delete(&path_str) && !is_review_item;
                 Some(CleanItem {
                     id: target.id.to_string(),

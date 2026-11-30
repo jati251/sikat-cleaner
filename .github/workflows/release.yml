@@ -76,6 +76,7 @@ jobs:
           DMG_FILE=$(find "$BUNDLE_DIR/dmg" -name "*.dmg" 2>/dev/null | head -n 1)
           if [ -n "$DMG_FILE" ] && [ -f "$DMG_FILE" ]; then
             DMG_NAME=$(basename "$DMG_FILE")
+            cp "$DMG_FILE" "$BUNDLE_DIR/dmg/SikatCleaner.dmg"
             aws s3 cp "$DMG_FILE" "s3://cekcok-releases/$DMG_NAME" --endpoint-url "$MINIO_ENDPOINT"
             aws s3 cp "$DMG_FILE" "s3://cekcok-releases/SikatCleaner-macos.dmg" --endpoint-url "$MINIO_ENDPOINT"
             aws s3 cp "$DMG_FILE" "s3://cekcok-releases/SikatCleaner.dmg" --endpoint-url "$MINIO_ENDPOINT"
@@ -92,8 +93,11 @@ jobs:
           SIG_CONTENT=$(cat "$UPDATER_SIG")
 
           echo "Uploading updater artifact $UPDATER_NAME + signature..."
+          NORMALIZED_UPDATER="SikatCleaner.app.tar.gz"
           aws s3 cp "$UPDATER_FILE" "s3://cekcok-releases/$UPDATER_NAME" --endpoint-url "$MINIO_ENDPOINT"
           aws s3 cp "$UPDATER_SIG" "s3://cekcok-releases/${UPDATER_NAME}.sig" --endpoint-url "$MINIO_ENDPOINT"
+          aws s3 cp "$UPDATER_FILE" "s3://cekcok-releases/$NORMALIZED_UPDATER" --endpoint-url "$MINIO_ENDPOINT"
+          aws s3 cp "$UPDATER_SIG" "s3://cekcok-releases/${NORMALIZED_UPDATER}.sig" --endpoint-url "$MINIO_ENDPOINT"
 
           # Merge into sikat-latest.json
           aws s3 cp "s3://cekcok-releases/sikat-latest.json" sikat-latest.json --endpoint-url "$MINIO_ENDPOINT" 2>/dev/null || echo "{}" > sikat-latest.json
@@ -109,7 +113,7 @@ jobs:
             data.platforms = data.platforms || {};
             data.platforms[process.env.UPDATER_PLATFORM] = {
               signature: process.env.SIG_CONTENT,
-              url: 'https://releases.cekcok.my.id/cekcok-releases/$UPDATER_NAME'
+              url: 'https://releases.cekcok.my.id/cekcok-releases/$NORMALIZED_UPDATER'
             };
             fs.writeFileSync('sikat-latest.json', JSON.stringify(data, null, 2));
           "
@@ -125,6 +129,14 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: true
+          body: |
+            ### macOS Installation Note (Unsigned Build)
+            Because this free open-source build is not notarized with a paid Apple Developer ID, macOS Gatekeeper may show *"Sikat Cleaner is damaged and can't be opened"* after downloading from a browser.
+
+            After dragging **Sikat Cleaner.app** into `/Applications`, run this once in Terminal:
+            ```bash
+            xattr -cr "/Applications/Sikat Cleaner.app"
+            ```
           files: |
             src-tauri/target/release/bundle/dmg/*.dmg
             src-tauri/target/release/bundle/macos/*.app.tar.gz
