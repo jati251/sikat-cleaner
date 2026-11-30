@@ -2,6 +2,8 @@ export type NavSection =
   | "smart-scan"
   | "system-junk"
   | "developer-junk"
+  | "duplicates"
+  | "privacy"
   | "space-lens"
   | "app-manager"
   | "performance"
@@ -109,4 +111,53 @@ export interface LensFolderResponse {
   children: LensNode[];
   permission_denied?: boolean;
   error_message?: string | null;
+}
+
+export interface DuplicateFile {
+  id: string;
+  name: string;
+  path: string;
+  size_bytes: number;
+  last_modified: number;
+  extension: string;
+  file_type: string;
+}
+
+export interface DuplicateGroup {
+  hash: string;
+  size_bytes: number;
+  wasted_bytes: number;
+  files: DuplicateFile[];
+}
+
+export interface DuplicateScanSummary {
+  total_groups: number;
+  total_duplicate_files: number;
+  total_wasted_bytes: number;
+  groups: DuplicateGroup[];
+}
+
+export interface ProcessInfo {
+  pid: number;
+  name: string;
+  cpu_usage: number;
+  memory_bytes: number;
+  is_protected: boolean;
+}
+
+export interface SystemMonitorSnapshot {
+  memory: MemoryStats;
+  swap_total_bytes: number;
+  swap_used_bytes: number;
+  cpu_brand: string;
+  cpu_cores: number;
+  load_avg_1m: number;
+  load_avg_5m: number;
+  load_avg_15m: number;
+  uptime_secs: number;
+  os_version: string;
+  host_name: string;
+  net_rx_bytes_per_sec: number;
+  net_tx_bytes_per_sec: number;
+  top_processes: ProcessInfo[];
 }

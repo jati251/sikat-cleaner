@@ -1,146 +1,178 @@
 import React from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { startWindowDragging } from "@/services/tauriClient";
+import { APP_VERSION } from "@/config/app";
 import { useAppStore } from "@/stores/useAppStore";
-import { useMemoryStatsQuery, useDiskStatsQuery } from "@/features/performance/api";
+import {
+  useMemoryStatsQuery,
+  useDiskStatsQuery,
+} from "@/features/performance/api";
 import { NavSection } from "@/types";
 import { formatBytes } from "@/utils/formatters";
 import {
   Sparkles,
   HardDrive,
   Terminal,
+  Copy,
+  Shield,
   PieChart,
   Package,
   Rocket,
-  Zap,
+  Activity,
   ArrowUpCircle,
 } from "lucide-react";
-import { UpdaterModal } from "@/components/ui/UpdaterModal";
 
 interface NavItem {
   id: NavSection;
   label: string;
-  sublabel?: string;
   icon: React.ElementType;
-  badge?: string;
+  iconColor: string;
+  iconBg: string;
 }
 
+const NAV_GROUPS: { groupName: string; items: NavItem[] }[] = [
+  {
+    groupName: "Overview",
+    items: [
+      {
+        id: "smart-scan",
+        label: "Smart Care",
+        icon: Sparkles,
+        iconColor: "text-sky-300",
+        iconBg: "bg-sky-400/15 border-sky-300/25",
+      },
+    ],
+  },
+  {
+    groupName: "Cleanup",
+    items: [
+      {
+        id: "system-junk",
+        label: "System Junk",
+        icon: HardDrive,
+        iconColor: "text-cyan-300",
+        iconBg: "bg-cyan-400/15 border-cyan-300/25",
+      },
+      {
+        id: "developer-junk",
+        label: "Dev Artifacts",
+        icon: Terminal,
+        iconColor: "text-violet-300",
+        iconBg: "bg-violet-400/15 border-violet-300/25",
+      },
+      {
+        id: "duplicates",
+        label: "Duplicates",
+        icon: Copy,
+        iconColor: "text-amber-300",
+        iconBg: "bg-amber-400/15 border-amber-300/25",
+      },
+      {
+        id: "privacy",
+        label: "Privacy",
+        icon: Shield,
+        iconColor: "text-emerald-300",
+        iconBg: "bg-emerald-400/15 border-emerald-300/25",
+      },
+      {
+        id: "space-lens",
+        label: "Space Lens",
+        icon: PieChart,
+        iconColor: "text-teal-300",
+        iconBg: "bg-teal-400/15 border-teal-300/25",
+      },
+    ],
+  },
+  {
+    groupName: "Applications",
+    items: [
+      {
+        id: "app-manager",
+        label: "Uninstaller",
+        icon: Package,
+        iconColor: "text-orange-300",
+        iconBg: "bg-orange-400/15 border-orange-300/25",
+      },
+      {
+        id: "startup-items",
+        label: "Startup Items",
+        icon: Rocket,
+        iconColor: "text-sky-300",
+        iconBg: "bg-sky-400/15 border-sky-300/25",
+      },
+    ],
+  },
+  {
+    groupName: "System",
+    items: [
+      {
+        id: "performance",
+        label: "System Monitor",
+        icon: Activity,
+        iconColor: "text-emerald-300",
+        iconBg: "bg-emerald-400/15 border-emerald-300/25",
+      },
+    ],
+  },
+];
+
 export const Sidebar: React.FC = () => {
-  const { currentSection, setSection } = useAppStore();
+  const { currentSection, setSection, setShowUpdaterModal } = useAppStore();
   const { data: memStats } = useMemoryStatsQuery();
   const { data: diskStats = [] } = useDiskStatsQuery();
-  const [isUpdaterOpen, setIsUpdaterOpen] = React.useState(false);
 
-  const primaryDisk = diskStats[0];
+  const primaryDisk =
+    diskStats.find((d) => d.mount_point === "/") ?? diskStats[0];
   const memUsedPercent = memStats?.percentage_used ?? 0;
-  const diskFree = primaryDisk ? formatBytes(primaryDisk.available_bytes) : "--";
+  const diskFree = primaryDisk
+    ? formatBytes(primaryDisk.available_bytes)
+    : "--";
+  const diskUsedPercent =
+    primaryDisk && primaryDisk.total_bytes > 0
+      ? (primaryDisk.used_bytes / primaryDisk.total_bytes) * 100
+      : 0;
 
-  const navGroups: { groupName: string; items: NavItem[] }[] = [
-    {
-      groupName: "CORE ENGINE",
-      items: [
-        {
-          id: "smart-scan",
-          label: "SMART CARE",
-          sublabel: "One-click deep diagnostics",
-          icon: Sparkles,
-        },
-      ],
-    },
-    {
-      groupName: "SYSTEM CLEANUP",
-      items: [
-        {
-          id: "system-junk",
-          label: "SYSTEM JUNK",
-          sublabel: "App caches & system logs",
-          icon: HardDrive,
-        },
-        {
-          id: "developer-junk",
-          label: "DEV ARTIFACTS",
-          sublabel: "Xcode, NPM, Cargo, Gradle",
-          icon: Terminal,
-        },
-        {
-          id: "space-lens",
-          label: "SPACE LENS",
-          sublabel: "Large & dormant files",
-          icon: PieChart,
-        },
-      ],
-    },
-    {
-      groupName: "APPS & STARTUP",
-      items: [
-        {
-          id: "app-manager",
-          label: "UNINSTALLER",
-          sublabel: "Root removal & leftovers",
-          icon: Package,
-        },
-        {
-          id: "startup-items",
-          label: "STARTUP BOOT",
-          sublabel: "LaunchDaemons & Agents",
-          icon: Rocket,
-        },
-      ],
-    },
-    {
-      groupName: "HARDWARE HEALTH",
-      items: [
-        {
-          id: "performance",
-          label: "MEMORY PURGE",
-          sublabel: "RAM & DNS cache flush",
-          icon: Zap,
-        },
-      ],
-    },
-  ];
+  const isDiskLow = diskUsedPercent > 85;
+  const isMemHigh = memUsedPercent > 85;
 
   return (
-    <aside className="w-64 h-full bg-[#0e131b] border-r-2 border-[#2a3b50] flex flex-col justify-between select-none">
-      {/* Top Header & Window Drag Area */}
+    <aside className="w-[232px] h-full bg-[#090d16] border-r border-sky-200/[0.08] flex flex-col justify-between select-none flex-shrink-0 relative">
+      {/* Dedicated macOS Traffic Lights Safe Zone + Brand Identity */}
       <div
-        className="p-3.5 pt-8 cursor-default flex-shrink-0"
+        className="pt-11 pb-3.5 px-4 cursor-default flex-shrink-0"
         data-tauri-drag-region
-        onMouseDown={(e) => {
-          if (e.button === 0) {
-            getCurrentWindow().startDragging();
-          }
-        }}
+        onMouseDown={startWindowDragging}
       >
-        {/* Brand identity */}
-        <div className="flex items-center gap-3 px-1 mb-5 pointer-events-none select-none" data-tauri-drag-region>
-          <img
-            src="/icon.png"
-            alt="Sikat Cleaner"
-            className="w-[36px] h-[36px] flex-shrink-0 [image-rendering:pixelated]"
-          />
-          <div>
-            <div className="font-['Press_Start_2P'] text-[10px] text-[#e2f1f8] tracking-tight">
-              SIKAT<span className="text-[#00f0ff]">_CLEANER</span>
+        <div
+          className="flex items-center gap-2.5 pointer-events-none"
+          data-tauri-drag-region
+        >
+          <div className="h-8 w-8 rounded-[8px] border border-sky-200/[0.18] shadow-[0_2px_12px_rgba(14,165,233,0.28)] flex-shrink-0 overflow-hidden">
+            <img
+              src="/icon.png"
+              alt="Sikat Cleaner"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[13.5px] font-semibold text-slate-100 tracking-[-0.015em] leading-tight truncate">
+              Sikat Cleaner
             </div>
-            <div className="font-['VT323'] text-sm text-[#506882] mt-0.5 tracking-wider">
-              v0.1.1
+            <div className="text-[11px] text-slate-400/80 leading-tight mt-0.5">
+              v{APP_VERSION} · macOS
             </div>
           </div>
         </div>
-
-        {/* Rainbow Accent Strip */}
-        <div className="pixel-rainbow-bar h-[2px] w-full mb-1 opacity-85 pointer-events-none" />
       </div>
 
-      {/* Navigation list */}
-      <div className="px-3.5 flex-1 min-h-0 overflow-hidden">
-        <nav className="space-y-3.5 overflow-y-auto h-full pr-1">
-          {navGroups.map((group) => (
-            <div key={group.groupName} className="space-y-1">
-              <span className="px-2 text-[9px] font-['Press_Start_2P'] text-[#506882] uppercase tracking-wider block">
+      {/* macOS Source List Navigation */}
+      <div className="px-2.5 flex-1 min-h-0 overflow-hidden">
+        <nav className="space-y-4 overflow-y-auto h-full py-1 mac-scroll">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.groupName} className="space-y-0.5">
+              <span className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-slate-500 block">
                 {group.groupName}
               </span>
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const isActive = currentSection === item.id;
                   const Icon = item.icon;
@@ -150,31 +182,25 @@ export const Sidebar: React.FC = () => {
                       key={item.id}
                       type="button"
                       onClick={() => setSection(item.id)}
-                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-none transition-all cursor-pointer text-left border ${
+                      className={`group w-full flex items-center gap-2.5 px-2 py-[6px] rounded-[8px] transition-all duration-150 cursor-pointer text-left text-[13px] relative ${
                         isActive
-                          ? "bg-[#182230] text-[#00f0ff] border-l-4 border-l-[#00f0ff] border-y-[#2a3b50] border-r-[#2a3b50] shadow-[2px_2px_0_#06101a]"
-                          : "bg-transparent text-[#e2f1f8] border-transparent hover:bg-[#182230] hover:border-[#2a3b50] hover:text-[#00f0ff]"
+                          ? "bg-sky-400/[0.12] text-sky-50 font-medium border border-sky-300/[0.2] shadow-[inset_0_1px_0_rgba(186,230,253,0.14),0_2px_10px_rgba(2,6,23,0.35)]"
+                          : "text-slate-400 border border-transparent hover:bg-sky-200/[0.05] hover:text-slate-100 font-normal"
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon className={`h-4 w-4 flex-shrink-0 ${isActive ? "text-[#00f0ff]" : "text-[#506882]"}`} />
-                        <div className="min-w-0">
-                          <span className="block font-['Press_Start_2P'] text-[9px] tracking-tight truncate">
-                            {item.label}
-                          </span>
-                          {item.sublabel && (
-                            <span className="font-['VT323'] text-sm text-[#88a7be] block truncate leading-tight">
-                              {item.sublabel}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {item.badge && (
-                        <span className="text-[8px] font-['Press_Start_2P'] px-1 py-0.5 border border-[#00f0ff] text-[#00f0ff] bg-[#0e131b] flex-shrink-0">
-                          {item.badge}
-                        </span>
+                      {isActive && (
+                        <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full bg-sky-400" />
                       )}
+                      <span
+                        className={`h-[22px] w-[22px] rounded-[6px] border flex items-center justify-center flex-shrink-0 transition-all ${
+                          isActive
+                            ? `${item.iconBg} ${item.iconColor}`
+                            : "bg-sky-200/[0.04] border-sky-200/[0.06] text-slate-400 group-hover:text-slate-200"
+                        }`}
+                      >
+                        <Icon className="h-[13px] w-[13px]" />
+                      </span>
+                      <span className="truncate leading-none">{item.label}</span>
                     </button>
                   );
                 })}
@@ -184,51 +210,79 @@ export const Sidebar: React.FC = () => {
         </nav>
       </div>
 
-      {/* Bottom Live System Telemetry Cards */}
-      <div className="p-3 m-2.5 border-2 border-[#2a3b50] bg-[#182230] shadow-[3px_3px_0_#06101a] space-y-2">
-        {/* RAM Status Mini */}
-        <div>
-          <div className="flex items-center justify-between font-['VT323'] text-base mb-0.5">
-            <span className="text-[#e2f1f8] flex items-center gap-1.5">
-              <span className="inline-block w-2 h-2 bg-[#00ff88] animate-pulse" />
-              RAM UTILIZATION
-            </span>
-            <span className="text-[#00f0ff] font-bold">
-              {memUsedPercent.toFixed(0)}%
-            </span>
+      {/* Bottom Compact System Health & Updates */}
+      <div className="p-3 flex-shrink-0">
+        <div className="rounded-[11px] bg-sky-200/[0.035] border border-sky-200/[0.08] p-3 space-y-2.5 shadow-[inset_0_1px_0_rgba(186,230,253,0.06)]">
+          {/* Memory Mini Gauge */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] tabular-nums">
+              <span className="text-slate-400 font-medium">Memory</span>
+              <span
+                className={`font-medium ${
+                  isMemHigh
+                    ? "text-rose-400"
+                    : memUsedPercent > 70
+                    ? "text-amber-300"
+                    : "text-sky-300"
+                }`}
+              >
+                {memUsedPercent.toFixed(0)}%
+              </span>
+            </div>
+            <div className="h-[4px] w-full rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  isMemHigh
+                    ? "bg-rose-500"
+                    : memUsedPercent > 70
+                    ? "bg-amber-400"
+                    : "bg-sky-400"
+                }`}
+                style={{
+                  width: `${Math.min(100, Math.max(0, memUsedPercent))}%`,
+                }}
+              />
+            </div>
           </div>
-          <div className="h-2 w-full bg-[#0e131b] border border-[#2a3b50] p-0.5">
-            <div
-              className="h-full bg-[#00f0ff] transition-all duration-300"
-              style={{ width: `${memUsedPercent}%` }}
-            />
+
+          {/* Storage Mini Gauge */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] tabular-nums">
+              <span className="text-slate-400 font-medium">Storage</span>
+              <span
+                className={`font-medium ${
+                  isDiskLow ? "text-rose-400" : "text-emerald-400"
+                }`}
+              >
+                {diskFree} free
+              </span>
+            </div>
+            <div className="h-[4px] w-full rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  isDiskLow ? "bg-rose-500" : "bg-emerald-400"
+                }`}
+                style={{
+                  width: `${Math.min(100, Math.max(0, diskUsedPercent))}%`,
+                }}
+              />
+            </div>
           </div>
-        </div>
 
-        {/* Disk Status Mini */}
-        <div className="flex items-center justify-between font-['VT323'] text-base pt-1 border-t border-[#2a3b50]">
-          <span className="text-[#e2f1f8] flex items-center gap-1.5">
-            <span className="inline-block w-2 h-2 bg-[#00f0ff]" />
-            SSD FREE SPACE
-          </span>
-          <span className="text-[#00ff88] font-bold">{diskFree}</span>
+          {/* Check for Updates */}
+          <button
+            type="button"
+            onClick={() => setShowUpdaterModal(true)}
+            className="w-full pt-2 border-t border-sky-200/[0.08] flex items-center justify-between text-[11px] text-slate-400 hover:text-sky-300 transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-1.5">
+              <ArrowUpCircle className="h-3.5 w-3.5 text-sky-400" />
+              <span>Check for Updates</span>
+            </span>
+            <span className="text-slate-500 tabular-nums">v{APP_VERSION}</span>
+          </button>
         </div>
-
-        {/* Check for Updates button */}
-        <button
-          type="button"
-          onClick={() => setIsUpdaterOpen(true)}
-          className="w-full pt-1.5 border-t border-[#2a3b50] flex items-center justify-between font-['VT323'] text-sm text-[#88a7be] hover:text-[#00f0ff] transition-colors cursor-pointer"
-        >
-          <span className="flex items-center gap-1">
-            <ArrowUpCircle className="h-3 w-3 text-[#00f0ff]" /> CHECK UPDATES
-          </span>
-          <span className="text-[#00ff88]">v0.1.1</span>
-        </button>
       </div>
-
-      {/* Updater Modal */}
-      <UpdaterModal isOpen={isUpdaterOpen} onClose={() => setIsUpdaterOpen(false)} />
     </aside>
   );
 };

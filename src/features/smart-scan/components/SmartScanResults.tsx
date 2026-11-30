@@ -4,12 +4,19 @@ import { Badge } from "@/components/ui/Badge";
 import { CleanItemRow } from "@/components/ui/CleanItemRow";
 import { formatBytes } from "@/utils/formatters";
 import { ScanSummary, CleanItem } from "@/types";
-import { HardDrive, Terminal, Trash2, CheckCircle2, ChevronDown } from "lucide-react";
+import {
+  HardDrive,
+  Terminal,
+  Trash2,
+  ShieldCheck,
+  ChevronRight,
+} from "lucide-react";
 
 interface SmartScanResultsProps {
   summary: ScanSummary;
   selectedIds: string[];
   onToggleItem: (id: string) => void;
+  onToggleMany: (ids: string[], select: boolean) => void;
   onSelectAll: () => void;
   onClearAll: () => void;
 }
@@ -18,16 +25,21 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
   summary,
   selectedIds,
   onToggleItem,
+  onToggleMany,
   onSelectAll,
   onClearAll,
 }) => {
-  const [expandedCategories, setExpandedCategories] = React.useState<Record<string, boolean>>({
+  const [expandedCategories, setExpandedCategories] = React.useState<
+    Record<string, boolean>
+  >({
     "User Application Caches": true,
     "Xcode Junk": true,
     "Package Managers": true,
     "Trash Bins": true,
     "System Logs": false,
   });
+
+  const selectedSet = React.useMemo(() => new Set(selectedIds), [selectedIds]);
 
   const toggleCategory = (cat: string) => {
     setExpandedCategories((prev) => ({
@@ -36,108 +48,104 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
     }));
   };
 
-  const allItemIds = summary.items.map((i) => i.id);
-  const isAllSelected = allItemIds.length > 0 && allItemIds.every((id) => selectedIds.includes(id));
+  const isAllSelected =
+    summary.items.length > 0 &&
+    summary.items.every((i) => selectedSet.has(i.id));
 
   const getCategoryIcon = (category: string) => {
-    if (category.includes("Xcode") || category.includes("Package") || category.includes("Developer")) {
-      return <Terminal className="h-4 w-4 text-[#00f0ff]" />;
+    if (
+      category.includes("Xcode") ||
+      category.includes("Package") ||
+      category.includes("Developer")
+    ) {
+      return <Terminal className="h-4 w-4 text-[#bf5af2]" />;
     }
     if (category.includes("Trash")) {
-      return <Trash2 className="h-4 w-4 text-[#ff2a6d]" />;
+      return <Trash2 className="h-4 w-4 text-[#ff453a]" />;
     }
-    return <HardDrive className="h-4 w-4 text-[#00ff88]" />;
+    return <HardDrive className="h-4 w-4 text-[#5ac8fa]" />;
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-3 pt-2 font-['VT323']">
-      {/* Selection Control Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between px-1 py-1 text-base text-[#e2f1f8] gap-2">
-        <div className="flex items-center gap-2">
+    <div className="w-full max-w-3xl mx-auto space-y-3">
+      {/* Selection Control Header */}
+      <div className="flex items-center justify-between px-1 text-[12px] text-white/65">
+        <div className="flex items-center gap-2.5">
           <Checkbox
             checked={isAllSelected}
             onChange={(checked) => (checked ? onSelectAll() : onClearAll())}
             id="select-all-smart"
           />
-          <label htmlFor="select-all-smart" className="cursor-pointer text-lg select-none">
-            SELECT ALL ({selectedIds.length} OF {summary.total_items} TARGETS SELECTED)
+          <label
+            htmlFor="select-all-smart"
+            className="cursor-pointer select-none font-medium text-white/80 tabular-nums"
+          >
+            Select All{" "}
+            <span className="text-white/40 font-normal">
+              ({selectedIds.length} of {summary.total_items} items)
+            </span>
           </label>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <Badge variant="emerald">
-            <CheckCircle2 className="h-3 w-3 mr-1 inline" /> 100% SAFE TO PURGE
-          </Badge>
-        </div>
+
+        <Badge variant="emerald">
+          <ShieldCheck className="h-3 w-3" />
+          Safe to Clean
+        </Badge>
       </div>
 
-      {/* Category Accordion Cards */}
-      <div className="space-y-2.5">
+      {/* macOS Disclosure Groups */}
+      <div className="space-y-2">
         {Object.entries(summary.categories).map(([catName, catData]) => {
           const isExpanded = Boolean(expandedCategories[catName]);
           const catItemIds = catData.items.map((i) => i.id);
           const allCatSelected =
-            catItemIds.length > 0 && catItemIds.every((id) => selectedIds.includes(id));
+            catItemIds.length > 0 &&
+            catItemIds.every((id) => selectedSet.has(id));
 
           return (
-            <div
-              key={catName}
-              className="rounded-none border-2 border-[#2a3b50] bg-[#182230] shadow-[3px_3px_0_#06101a] overflow-hidden"
-            >
+            <div key={catName} className="mac-group">
               {/* Category Header */}
               <div
                 onClick={() => toggleCategory(catName)}
-                className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 cursor-pointer hover:bg-[#202e40] select-none transition-colors border-b-2 border-transparent hover:border-[#2a3b50] gap-2.5"
+                className="flex items-center justify-between px-3.5 py-2.5 cursor-pointer hover:bg-white/[0.04] select-none transition-colors gap-3"
               >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (allCatSelected) {
-                        catItemIds.forEach((id) => {
-                          if (selectedIds.includes(id)) onToggleItem(id);
-                        });
-                      } else {
-                        catItemIds.forEach((id) => {
-                          if (!selectedIds.includes(id)) onToggleItem(id);
-                        });
-                      }
-                    }}
-                  >
-                    <Checkbox checked={allCatSelected} onChange={() => {}} />
-                  </div>
-                  <div className="p-1.5 border border-[#2a3b50] bg-[#0e131b] flex-shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <ChevronRight
+                    className={`h-3.5 w-3.5 text-white/40 transition-transform flex-shrink-0 ${
+                      isExpanded ? "rotate-90" : ""
+                    }`}
+                  />
+                  <Checkbox
+                    checked={allCatSelected}
+                    onChange={(checked) => onToggleMany(catItemIds, checked)}
+                  />
+                  <div className="h-7 w-7 rounded-[7px] bg-white/[0.05] border border-white/[0.07] flex items-center justify-center flex-shrink-0">
                     {getCategoryIcon(catName)}
                   </div>
                   <div className="min-w-0">
-                    <h4 className="font-['Press_Start_2P'] text-[10px] text-[#00f0ff] uppercase tracking-wide truncate">
+                    <h4 className="text-[13px] font-medium text-white/92 truncate leading-tight">
                       {catName}
                     </h4>
-                    <span className="text-base text-[#88a7be]">
-                      [{catData.count} items found]
+                    <span className="text-[11.5px] text-white/45 tabular-nums">
+                      {catData.count} {catData.count === 1 ? "item" : "items"}
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between sm:justify-end gap-3 flex-shrink-0 border-t sm:border-t-0 border-[#2a3b50]/60 pt-1.5 sm:pt-0 pl-7 sm:pl-0">
-                  <span className="text-xl text-[#00ff88] font-bold">
-                    {formatBytes(catData.total_bytes)}
-                  </span>
-                  <div className="text-[#e2f1f8] p-1">
-                    <ChevronDown className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
-                  </div>
-                </div>
+                <span className="text-[13px] font-semibold text-white/90 tabular-nums flex-shrink-0">
+                  {formatBytes(catData.total_bytes)}
+                </span>
               </div>
 
-              {/* Items List */}
+              {/* Nested Items */}
               {isExpanded && (
-                <div className="divide-y divide-[#2a3b50] border-t-2 border-[#2a3b50] bg-[#0e131b]">
-                  {catData.items.map((item: CleanItem, itemIdx: number) => (
+                <div className="divide-y divide-white/[0.06] border-t border-white/[0.07] bg-black/15">
+                  {catData.items.map((item: CleanItem) => (
                     <CleanItemRow
                       key={item.id}
                       item={item}
-                      isSelected={selectedIds.includes(item.id)}
+                      isSelected={selectedSet.has(item.id)}
                       onToggle={onToggleItem}
-                      index={itemIdx}
                       variant="flush"
                       showCategoryBadge={false}
                     />

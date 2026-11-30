@@ -6,7 +6,11 @@ import { formatBytes } from "@/utils/formatters";
 import { CleanItem } from "@/types";
 import { ArrowUpDown } from "lucide-react";
 
-export type CleanSortOption = "size_desc" | "size_asc" | "name_asc" | "name_desc";
+export type CleanSortOption =
+  | "size_desc"
+  | "size_asc"
+  | "name_asc"
+  | "name_desc";
 
 export interface CleanItemListProps {
   items: CleanItem[];
@@ -17,7 +21,6 @@ export interface CleanItemListProps {
   emptyTitle?: string;
   emptyDescription?: string;
   badgeVariant?: "neutral" | "cyan" | "purple" | "emerald" | "amber" | "rose";
-  accentColor?: "purple" | "cyan";
   totalBytes?: number;
 }
 
@@ -27,12 +30,14 @@ export const CleanItemList: React.FC<CleanItemListProps> = ({
   onToggleItem,
   onSelectAll,
   onClearAll,
-  emptyTitle = "SYSTEM IS CLEAN",
+  emptyTitle = "All Clean",
   emptyDescription = "No junk artifacts found in this category.",
   badgeVariant = "cyan",
   totalBytes,
 }) => {
   const [sortBy, setSortBy] = React.useState<CleanSortOption>("size_desc");
+
+  const selectedSet = React.useMemo(() => new Set(selectedIds), [selectedIds]);
 
   const sortedItems = React.useMemo(() => {
     return [...items].sort((a, b) => {
@@ -51,63 +56,85 @@ export const CleanItemList: React.FC<CleanItemListProps> = ({
     });
   }, [items, sortBy]);
 
-  const isAllSelected = items.length > 0 && items.every((i) => selectedIds.includes(i.id));
+  const visibleSelectedCount = React.useMemo(
+    () =>
+      items.reduce((acc, item) => acc + (selectedSet.has(item.id) ? 1 : 0), 0),
+    [items, selectedSet]
+  );
+
+  const isAllSelected =
+    items.length > 0 && visibleSelectedCount === items.length;
 
   if (items.length === 0) {
     return <EmptyState title={emptyTitle} description={emptyDescription} />;
   }
 
   return (
-    <div className="space-y-2 font-['VT323']">
-      {/* Quick Select All & Sort Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between px-3 py-2 text-base text-[#e2f1f8] bg-[#0e131b] border border-[#2a3b50] gap-2.5">
-        <div className="flex items-center gap-2">
+    <div className="mac-group">
+      {/* Table Header / Selection & Sort Bar */}
+      <div className="flex items-center justify-between px-3.5 py-2 text-[12px] text-white/60 bg-white/[0.025] border-b border-white/[0.07] gap-3">
+        <div className="flex items-center gap-2.5">
           <Checkbox
             checked={isAllSelected}
             onChange={(checked) => (checked ? onSelectAll() : onClearAll())}
             id="select-filtered-clean"
           />
-          <label htmlFor="select-filtered-clean" className="cursor-pointer text-base select-none">
-            SELECT ALL ({selectedIds.length} OF {items.length} MARKED)
+          <label
+            htmlFor="select-filtered-clean"
+            className="cursor-pointer select-none font-medium text-white/75 tabular-nums"
+          >
+            Select All{" "}
+            <span className="text-white/40 font-normal">
+              ({visibleSelectedCount} of {items.length})
+            </span>
           </label>
         </div>
 
-        <div className="flex items-center justify-between sm:justify-end gap-3 flex-wrap">
-          {/* Sort Selector */}
-          <div className="flex items-center gap-1.5 bg-[#182230] border border-[#2a3b50] px-2 py-0.5">
-            <ArrowUpDown className="h-3 w-3 text-[#00f0ff]" />
-            <span className="text-[#506882] font-['Press_Start_2P'] text-[9px] uppercase">SORT:</span>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 bg-white/[0.05] border border-white/[0.08] rounded-[6px] px-2 py-0.5">
+            <ArrowUpDown className="h-3 w-3 text-white/45" />
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as CleanSortOption)}
-              className="bg-transparent text-[#00f0ff] font-['VT323'] text-base focus:outline-none cursor-pointer"
+              aria-label="Sort items"
+              className="bg-transparent text-white/80 text-[11.5px] focus:outline-none cursor-pointer"
             >
-              <option value="size_desc" className="bg-[#0e131b] text-[#e2f1f8]">SIZE (LARGEST)</option>
-              <option value="size_asc" className="bg-[#0e131b] text-[#e2f1f8]">SIZE (SMALLEST)</option>
-              <option value="name_asc" className="bg-[#0e131b] text-[#e2f1f8]">NAME (A-Z)</option>
-              <option value="name_desc" className="bg-[#0e131b] text-[#e2f1f8]">NAME (Z-A)</option>
+              <option value="size_desc" className="bg-[#131b2c] text-slate-100">
+                Size: Largest
+              </option>
+              <option value="size_asc" className="bg-[#131b2c] text-slate-100">
+                Size: Smallest
+              </option>
+              <option value="name_asc" className="bg-[#131b2c] text-slate-100">
+                Name: A–Z
+              </option>
+              <option value="name_desc" className="bg-[#131b2c] text-slate-100">
+                Name: Z–A
+              </option>
             </select>
           </div>
 
           {typeof totalBytes === "number" && (
-            <span className="text-[#00f0ff] font-bold text-lg font-['VT323']">
-              TOTAL: {formatBytes(totalBytes)}
+            <span className="text-[12px] font-semibold text-white/85 tabular-nums">
+              {formatBytes(totalBytes)}
             </span>
           )}
         </div>
       </div>
 
-      {/* Item rows */}
-      {sortedItems.map((item, idx) => (
-        <CleanItemRow
-          key={item.id}
-          item={item}
-          isSelected={selectedIds.includes(item.id)}
-          onToggle={onToggleItem}
-          index={idx}
-          badgeVariant={badgeVariant}
-        />
-      ))}
+      {/* Grouped Item Rows */}
+      <div className="divide-y divide-white/[0.06]">
+        {sortedItems.map((item) => (
+          <CleanItemRow
+            key={item.id}
+            item={item}
+            isSelected={selectedSet.has(item.id)}
+            onToggle={onToggleItem}
+            badgeVariant={badgeVariant}
+            variant="flush"
+          />
+        ))}
+      </div>
     </div>
   );
 };

@@ -5,16 +5,19 @@ interface AppState {
   currentSection: NavSection;
   lastReclaimedBytes: number;
   showSuccessModal: boolean;
+  showUpdaterModal: boolean;
 
   setSection: (section: NavSection) => void;
   setLastReclaimed: (bytes: number) => void;
   setShowSuccessModal: (show: boolean) => void;
+  setShowUpdaterModal: (show: boolean) => void;
 }
 
 export const useAppStore = create<AppState>((set) => ({
   currentSection: "smart-scan",
   lastReclaimedBytes: 0,
   showSuccessModal: false,
+  showUpdaterModal: false,
 
   setSection: (section) =>
     set({
@@ -28,4 +31,6 @@ export const useAppStore = create<AppState>((set) => ({
     }),
 
   setShowSuccessModal: (show) => set({ showSuccessModal: show }),
+
+  setShowUpdaterModal: (show) => set({ showUpdaterModal: show }),
 }));

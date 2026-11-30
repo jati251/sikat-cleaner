@@ -3,7 +3,7 @@ import { LensNode } from "@/types";
 import { formatBytes, formatTimestamp } from "@/utils/formatters";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { safeInvoke } from "@/services/tauriClient";
+import { revealInFinder } from "@/services/tauriClient";
 import {
   Folder,
   Film,
@@ -12,7 +12,7 @@ import {
   Music,
   FileCode,
   File,
-  ExternalLink,
+  FolderOpen,
   Trash2,
   CornerDownRight,
   HardDrive,
@@ -40,181 +40,177 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
   onDeleteNode,
   isDeleting,
 }) => {
-  const handleRevealInFinder = async (path: string) => {
-    try {
-      await safeInvoke("reveal_in_finder", { path });
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
   const getNodeIcon = (node: LensNode) => {
-    if (node.is_dir) return <Folder className="h-5 w-5 text-[#00f0ff]" />;
+    if (node.is_dir) return <Folder className="h-4 w-4 text-[#0a84ff]" />;
     switch (node.file_type) {
       case "video":
       case "disk_image":
-        return <Film className="h-5 w-5 text-[#ff2a6d]" />;
+        return <Film className="h-4 w-4 text-[#ff453a]" />;
       case "archive":
-        return <Archive className="h-5 w-5 text-[#ffb703]" />;
+        return <Archive className="h-4 w-4 text-[#ff9f0a]" />;
       case "audio":
-        return <Music className="h-5 w-5 text-[#00ff88]" />;
+        return <Music className="h-4 w-4 text-[#30d158]" />;
       case "code":
-        return <FileCode className="h-5 w-5 text-[#00f0ff]" />;
+        return <FileCode className="h-4 w-4 text-[#bf5af2]" />;
       case "document":
-        return <FileText className="h-5 w-5 text-[#e2f1f8]" />;
+        return <FileText className="h-4 w-4 text-white/80" />;
       default:
-        return <File className="h-5 w-5 text-[#88a7be]" />;
+        return <File className="h-4 w-4 text-white/55" />;
     }
   };
 
   if (!selectedNode) {
     return (
-      <div className="w-80 h-full border-2 border-[#2a3b50] bg-[#182230] shadow-[3px_3px_0_#06101a] p-4 flex flex-col justify-between flex-shrink-0 font-['VT323']">
+      <div className="w-[272px] h-full mac-card p-3.5 flex flex-col justify-between flex-shrink-0">
         <div className="space-y-3">
-          <div className="flex items-center gap-2 text-[#506882] text-sm uppercase">
-            <Info className="h-4 w-4 text-[#00f0ff]" />
-            <span>FOLDER OVERVIEW</span>
+          <div className="flex items-center gap-1.5 text-white/45 text-[11px] font-semibold uppercase tracking-wide">
+            <Info className="h-3.5 w-3.5 text-[#0a84ff]" />
+            <span>Inspector</span>
           </div>
 
-          <div className="p-3 border-2 border-[#2a3b50] bg-[#0e131b] space-y-2">
-            <div className="flex items-center gap-3">
-              <div className="p-2 border border-[#2a3b50] bg-[#182230] text-[#00f0ff]">
-                <HardDrive className="h-5 w-5" />
+          <div className="p-3 rounded-[9px] bg-black/20 border border-white/[0.06] space-y-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="h-8 w-8 rounded-[8px] bg-[#0a84ff]/12 border border-[#0a84ff]/20 text-[#0a84ff] flex items-center justify-center flex-shrink-0">
+                <HardDrive className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <h4 className="font-['Press_Start_2P'] text-[10px] text-[#00f0ff] truncate">{currentName}</h4>
-                <p className="text-xs text-[#506882] truncate font-mono mt-0.5">{currentPath}</p>
+                <h4 className="text-[13px] font-semibold text-white/92 truncate">
+                  {currentName}
+                </h4>
+                <p className="text-[11px] text-white/40 truncate font-mono">
+                  {currentPath}
+                </p>
               </div>
             </div>
 
-            <div className="pt-2 border-t border-[#2a3b50] grid grid-cols-2 gap-2 text-base">
+            <div className="pt-2.5 border-t border-white/[0.07] grid grid-cols-2 gap-2 tabular-nums">
               <div>
-                <span className="text-[#506882] block text-xs">TOTAL SIZE</span>
-                <span className="text-[#00f0ff] font-bold text-lg">
+                <span className="text-white/40 block text-[11px]">
+                  Total Size
+                </span>
+                <span className="text-white/92 font-semibold text-[13.5px]">
                   {formatBytes(totalBytes)}
                 </span>
               </div>
               <div>
-                <span className="text-[#506882] block text-xs">ITEMS COUNT</span>
-                <span className="text-[#00ff88] font-bold text-lg">
-                  {itemCount} items
+                <span className="text-white/40 block text-[11px]">Items</span>
+                <span className="text-white/92 font-semibold text-[13.5px]">
+                  {itemCount}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="p-3 border border-[#2a3b50] bg-[#0e131b] text-[#e2f1f8] space-y-1 text-base">
-            <span className="text-[#00f0ff] block font-['Press_Start_2P'] text-[9px]">INTERACTIVE BUBBLE MAP:</span>
-            <p className="text-[#88a7be] text-sm">
-              • Bubble diameter reflects disk space weight.
-            </p>
-            <p className="text-[#88a7be] text-sm">
-              • Click any bubble to view metadata and deletion options.
-            </p>
-            <p className="text-[#88a7be] text-sm">
-              • Click "Dive In" to explore interior directories.
-            </p>
+          <div className="p-3 rounded-[9px] bg-black/15 border border-white/[0.05] space-y-1.5 text-[12px] text-white/50 leading-relaxed">
+            <span className="text-white/75 font-medium block text-[12px]">
+              Quick Tips
+            </span>
+            <p>• Click any bubble to inspect its metadata and path.</p>
+            <p>• Double-click a folder bubble to drill down inside.</p>
           </div>
         </div>
 
         <Button
           variant="secondary"
           size="sm"
-          onClick={() => handleRevealInFinder(currentPath)}
-          className="w-full mt-4"
+          onClick={() => revealInFinder(currentPath)}
+          className="w-full mt-3"
         >
-          <ExternalLink className="h-3.5 w-3.5 mr-1" />
-          REVEAL IN FINDER
+          <FolderOpen className="h-3.5 w-3.5" />
+          Reveal in Finder
         </Button>
       </div>
     );
   }
 
-  const percent = totalBytes > 0 ? (selectedNode.size_bytes / totalBytes) * 100 : 0;
+  const percent =
+    totalBytes > 0 ? (selectedNode.size_bytes / totalBytes) * 100 : 0;
 
   return (
-    <div className="w-80 h-full border-2 border-[#2a3b50] bg-[#182230] shadow-[3px_3px_0_#06101a] p-4 flex flex-col justify-between flex-shrink-0 font-['VT323']">
-      <div className="space-y-3 overflow-y-auto pr-1">
+    <div className="w-[272px] h-full mac-card p-3.5 flex flex-col justify-between flex-shrink-0">
+      <div className="space-y-3 overflow-y-auto mac-scroll pr-0.5">
         {/* Header Icon + Name */}
-        <div className="flex items-start gap-3">
-          <div className="p-2 border border-[#2a3b50] bg-[#0e131b] flex-shrink-0">
+        <div className="flex items-start gap-2.5">
+          <div className="h-8 w-8 rounded-[8px] bg-white/[0.06] border border-white/[0.08] flex items-center justify-center flex-shrink-0">
             {getNodeIcon(selectedNode)}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex items-center gap-1.5 mb-0.5">
               <Badge variant={selectedNode.is_dir ? "cyan" : "emerald"}>
-                {selectedNode.is_dir ? "FOLDER" : selectedNode.file_type}
+                {selectedNode.is_dir ? "Folder" : selectedNode.file_type}
               </Badge>
               {selectedNode.extension && (
-                <span className="text-xs font-mono text-[#506882]">
+                <span className="text-[11px] font-mono text-white/40">
                   .{selectedNode.extension}
                 </span>
               )}
             </div>
-            <h3 className="text-lg font-bold text-[#e2f1f8] break-words leading-tight">
+            <h3 className="text-[13.5px] font-semibold text-white/95 break-words leading-snug">
               {selectedNode.name}
             </h3>
           </div>
         </div>
 
-        {/* Big Size Metric Card */}
-        <div className="p-3 border-2 border-[#2a3b50] bg-[#0e131b] space-y-1">
-          <span className="text-[9px] text-[#506882] font-['Press_Start_2P'] uppercase block">
-            OCCUPIED SPACE
+        {/* Size Metric */}
+        <div className="p-3 rounded-[9px] bg-black/20 border border-white/[0.06] space-y-2">
+          <span className="text-[11px] text-white/45 block">
+            Occupied Space
           </span>
-          <div className="flex items-baseline justify-between">
-            <span className="text-3xl font-bold text-[#00f0ff]">
+          <div className="flex items-baseline justify-between tabular-nums">
+            <span className="text-[22px] font-semibold text-white leading-none">
               {formatBytes(selectedNode.size_bytes)}
             </span>
-            <span className="text-lg text-[#00ff88] font-bold">
-              {percent.toFixed(1)}% of folder
+            <span className="text-[12px] text-[#64b5ff] font-medium">
+              {percent.toFixed(1)}%
             </span>
           </div>
 
-          <div className="h-2 w-full bg-[#182230] border border-[#2a3b50] p-0.5">
+          <div className="h-[5px] w-full rounded-full bg-white/[0.08] overflow-hidden">
             <div
-              className="h-full bg-[#00f0ff]"
+              className="h-full rounded-full bg-[#0a84ff]"
               style={{ width: `${Math.min(percent, 100)}%` }}
             />
           </div>
         </div>
 
         {/* Metadata Details */}
-        <div className="p-2.5 border border-[#2a3b50] bg-[#0e131b] space-y-1.5 text-base text-[#e2f1f8]">
+        <div className="p-3 rounded-[9px] bg-black/20 border border-white/[0.06] space-y-2 text-[12px]">
           {selectedNode.is_dir && (
             <div className="flex items-center justify-between">
-              <span className="text-[#506882]">SUB-ITEMS COUNT:</span>
-              <span className="font-bold text-[#00ff88]">
-                {selectedNode.item_count ? `${selectedNode.item_count} items` : "--"}
+              <span className="text-white/45">Sub-items</span>
+              <span className="font-medium text-white/85 tabular-nums">
+                {selectedNode.item_count ? `${selectedNode.item_count}` : "—"}
               </span>
             </div>
           )}
 
           <div className="flex items-center justify-between">
-            <span className="text-[#506882]">LAST MODIFIED:</span>
-            <span>{formatTimestamp(selectedNode.last_modified)}</span>
+            <span className="text-white/45">Modified</span>
+            <span className="text-white/80 tabular-nums">
+              {formatTimestamp(selectedNode.last_modified)}
+            </span>
           </div>
 
-          <div className="pt-1.5 border-t border-[#2a3b50]">
-            <span className="text-[#506882] text-xs block mb-0.5">PATH:</span>
-            <p className="text-xs font-mono text-[#e2f1f8] break-all select-text bg-[#182230] p-1.5 border border-[#2a3b50]">
+          <div className="pt-2 border-t border-white/[0.07]">
+            <span className="text-white/45 text-[11px] block mb-1">Path</span>
+            <p className="text-[11px] font-mono text-white/70 break-all select-text bg-black/25 rounded-[6px] p-2 border border-white/[0.06]">
               {selectedNode.path}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Action Buttons */}
-      <div className="space-y-2 pt-3 border-t-2 border-[#2a3b50] mt-auto">
+      {/* Actions */}
+      <div className="space-y-2 pt-3 border-t border-white/[0.08] mt-3">
         {selectedNode.is_dir && (
           <Button
             variant="primary"
-            size="md"
+            size="sm"
             onClick={() => onDiveIn(selectedNode)}
-            className="w-full shadow-[2px_2px_0_#062a38]"
+            className="w-full"
           >
-            <CornerDownRight className="h-3.5 w-3.5 mr-1" />
-            DIVE IN (EXPLORE)
+            <CornerDownRight className="h-3.5 w-3.5" />
+            Open Folder
           </Button>
         )}
 
@@ -222,11 +218,11 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => handleRevealInFinder(selectedNode.path)}
+            onClick={() => revealInFinder(selectedNode.path)}
             className="flex-1"
           >
-            <ExternalLink className="h-3 w-3 mr-1" />
-            FINDER
+            <FolderOpen className="h-3.5 w-3.5" />
+            Finder
           </Button>
 
           <Button
@@ -237,8 +233,8 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
             isLoading={isDeleting}
             className="flex-1"
           >
-            <Trash2 className="h-3 w-3 mr-1" />
-            TRASH
+            <Trash2 className="h-3.5 w-3.5" />
+            Trash
           </Button>
         </div>
       </div>

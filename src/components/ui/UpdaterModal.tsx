@@ -10,6 +10,7 @@ import {
   ArrowUpCircle,
   RotateCcw,
   AlertCircle,
+  Loader2,
 } from "lucide-react";
 
 interface UpdaterModalProps {
@@ -17,7 +18,10 @@ interface UpdaterModalProps {
   onClose: () => void;
 }
 
-export const UpdaterModal: React.FC<UpdaterModalProps> = ({ isOpen, onClose }) => {
+export const UpdaterModal: React.FC<UpdaterModalProps> = ({
+  isOpen,
+  onClose,
+}) => {
   const {
     updateInfo,
     isChecking,
@@ -25,6 +29,7 @@ export const UpdaterModal: React.FC<UpdaterModalProps> = ({ isOpen, onClose }) =
     recheck,
     downloadUpdate,
     isDownloading,
+    downloadError,
     downloadProgress,
     isReadyToRestart,
     relaunch,
@@ -37,131 +42,159 @@ export const UpdaterModal: React.FC<UpdaterModalProps> = ({ isOpen, onClose }) =
       : 0;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="SOFTWARE UPDATE">
-      <div className="flex flex-col items-center text-center py-2 space-y-4">
-        {/* State 1: Checking for updates */}
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Software Update"
+      preventClose={isDownloading || isRelaunching}
+    >
+      <div className="flex flex-col items-center text-center py-1 space-y-4">
+        {/* State 1: Checking */}
         {isChecking && (
-          <div className="py-6 flex flex-col items-center gap-3">
-            <div className="data-state-blocks mb-2">
-              <i />
-              <i />
-              <i />
+          <div className="py-6 flex flex-col items-center gap-2.5">
+            <div className="h-11 w-11 rounded-[12px] bg-[#0a84ff]/15 border border-[#0a84ff]/25 flex items-center justify-center text-[#0a84ff] mb-1">
+              <Loader2 className="h-5 w-5 animate-mac-spin" />
             </div>
-            <h4 className="text-xs font-['Press_Start_2P'] uppercase text-[#00f0ff]">
-              CHECKING FOR UPDATES...
+            <h4 className="text-[14px] font-semibold text-white/90">
+              Checking for updates…
             </h4>
-            <p className="text-lg font-['VT323'] text-[#88a7be]">
-              Connecting to distribution server...
+            <p className="text-[12.5px] text-white/50">
+              Connecting to update server…
             </p>
           </div>
         )}
 
-        {/* State 2: Error encountered */}
+        {/* State 2: Error */}
         {!isChecking && checkError && (
-          <div className="py-4 flex flex-col items-center gap-3">
-            <div className="p-2 border-2 border-[#ff2a6d] bg-[#0e131b] text-[#ff2a6d] shadow-[2px_2px_0_#380817]">
-              <AlertCircle className="h-6 w-6" />
+          <div className="py-4 flex flex-col items-center gap-2.5">
+            <div className="h-11 w-11 rounded-[12px] bg-[#ff453a]/15 border border-[#ff453a]/25 flex items-center justify-center text-[#ff453a] mb-1">
+              <AlertCircle className="h-5 w-5" />
             </div>
-            <h4 className="text-xs font-['Press_Start_2P'] text-[#ff2a6d] uppercase">
-              UPDATE CHECK FAILED
+            <h4 className="text-[14px] font-semibold text-white/90">
+              Update Check Failed
             </h4>
-            <p className="text-base font-['VT323'] text-[#e2f1f8] max-w-sm">{checkError}</p>
+            <p className="text-[12.5px] text-white/55 max-w-sm leading-relaxed">
+              {checkError}
+            </p>
             <Button
               variant="secondary"
               size="sm"
               onClick={() => recheck()}
               className="mt-2"
             >
-              RETRY
+              Try Again
             </Button>
           </div>
         )}
 
         {/* State 3: Up to date */}
         {!isChecking && !checkError && updateInfo && !updateInfo.available && (
-          <div className="py-4 flex flex-col items-center gap-3">
-            <div className="p-2 border-2 border-[#00ff88] bg-[#0e131b] text-[#00ff88] shadow-[2px_2px_0_#062a38]">
-              <CheckCircle2 className="h-6 w-6" />
+          <div className="py-4 flex flex-col items-center gap-2.5">
+            <div className="h-11 w-11 rounded-[12px] bg-[#30d158]/15 border border-[#30d158]/25 flex items-center justify-center text-[#30d158] mb-1">
+              <CheckCircle2 className="h-5 w-5" />
             </div>
-            <h4 className="text-xs font-['Press_Start_2P'] uppercase text-[#00ff88]">
-              SYSTEM UP TO DATE
+            <h4 className="text-[14px] font-semibold text-white/95">
+              You’re Up to Date
             </h4>
-            <p className="text-lg font-['VT323'] text-[#e2f1f8] max-w-xs">
-              Sikat Cleaner <span className="text-[#00f0ff]">v{updateInfo.currentVersion}</span> is currently the newest version available.
+            <p className="text-[12.5px] text-white/55 max-w-xs leading-relaxed">
+              Sikat Cleaner{" "}
+              <span className="text-white/90 font-medium tabular-nums">
+                v{updateInfo.currentVersion}
+              </span>{" "}
+              is the latest version available.
             </p>
-            <Button variant="secondary" size="md" onClick={onClose} className="mt-2 px-6">
-              CLOSE
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={onClose}
+              className="mt-2 px-6"
+            >
+              OK
             </Button>
           </div>
         )}
 
         {/* State 4: Update Available */}
         {!isChecking && !checkError && updateInfo && updateInfo.available && (
-          <div className="w-full flex flex-col items-center gap-3 text-left">
-            <div className="p-2 border-2 border-[#00f0ff] bg-[#0e131b] text-[#00f0ff] shadow-[2px_2px_0_#062a38] mb-1">
-              <ArrowUpCircle className="h-6 w-6" />
+          <div className="w-full flex flex-col items-center gap-3.5 text-left">
+            <div className="h-11 w-11 rounded-[12px] bg-[#0a84ff]/15 border border-[#0a84ff]/25 flex items-center justify-center text-[#0a84ff]">
+              <ArrowUpCircle className="h-5 w-5" />
             </div>
 
             <div className="text-center w-full">
-              <span className="text-[9px] font-['Press_Start_2P'] uppercase tracking-wider text-[#00ff88]">
-                NEW RELEASE AVAILABLE
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#30d158]">
+                Update Available
               </span>
-              <h4 className="text-xs font-['Press_Start_2P'] text-[#00f0ff] mt-1 uppercase">
-                SIKAT CLEANER v{updateInfo.version}
+              <h4 className="text-[15px] font-semibold text-white/95 mt-0.5">
+                Sikat Cleaner v{updateInfo.version}
               </h4>
-              <p className="text-base font-['VT323'] text-[#88a7be]">
-                Current version: v{updateInfo.currentVersion}
+              <p className="text-[12px] text-white/45 tabular-nums">
+                Installed version: v{updateInfo.currentVersion}
               </p>
             </div>
 
-            {/* Release notes card */}
-            <div className="w-full p-3 border-2 border-[#2a3b50] bg-[#0e131b] space-y-1">
-              <span className="text-[#00f0ff] text-[9px] font-['Press_Start_2P'] uppercase block">
-                CHANGELOG:
+            {/* Release notes */}
+            <div className="w-full p-3.5 rounded-[9px] border border-white/[0.08] bg-black/25 space-y-1">
+              <span className="text-white/50 text-[11px] font-semibold uppercase tracking-wide block">
+                Release Notes
               </span>
-              <p className="text-[#e2f1f8] font-['VT323'] text-base leading-relaxed">{updateInfo.body}</p>
+              <p className="text-white/80 text-[12.5px] leading-relaxed">
+                {updateInfo.body}
+              </p>
             </div>
 
-            {/* Progress bar during download */}
+            {/* Download progress */}
             {isDownloading && (
-              <div className="w-full space-y-1.5 pt-2">
-                <div className="flex items-center justify-between text-base font-['VT323']">
-                  <span className="text-[#88a7be]">DOWNLOADING UPDATE...</span>
-                  <span className="text-[#00f0ff]">
-                    {formatBytes(downloadProgress.downloaded)} / {formatBytes(downloadProgress.total)}
+              <div className="w-full space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-[12px] tabular-nums">
+                  <span className="text-white/55">Downloading update…</span>
+                  <span className="text-white/85 font-medium">
+                    {formatBytes(downloadProgress.downloaded)} /{" "}
+                    {formatBytes(downloadProgress.total)}
                   </span>
                 </div>
-                <ProgressBar value={progressPercent} color="cyan" />
+                <ProgressBar value={progressPercent} color="cyan" size="sm" />
+              </div>
+            )}
+
+            {/* Download error */}
+            {downloadError && (
+              <div className="w-full p-2.5 rounded-[8px] border border-[#ff453a]/25 bg-[#ff453a]/10 text-[#ff8a80] text-[12px] flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 flex-shrink-0 text-[#ff453a]" />
+                <span>{downloadError}</span>
               </div>
             )}
 
             {/* Actions */}
-            <div className="w-full flex items-center justify-end gap-3 pt-3 border-t-2 border-[#2a3b50] mt-2">
-              <Button variant="secondary" size="md" onClick={onClose} disabled={isDownloading}>
-                LATER
+            <div className="w-full flex items-center justify-end gap-2 pt-3 border-t border-white/[0.08]">
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={onClose}
+                disabled={isDownloading || isRelaunching}
+              >
+                Later
               </Button>
 
               {isReadyToRestart ? (
                 <Button
                   variant="primary"
                   size="md"
-                  onClick={() => relaunch()}
+                  onClick={() => void relaunch()}
                   isLoading={isRelaunching}
-                  className="px-5"
                 >
-                  <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                  RESTART & APPLY
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Restart &amp; Apply
                 </Button>
               ) : (
                 <Button
                   variant="primary"
                   size="md"
-                  onClick={() => downloadUpdate()}
+                  onClick={() => void downloadUpdate().catch(() => {})}
                   isLoading={isDownloading}
-                  className="px-5"
                 >
-                  <Sparkles className="h-3.5 w-3.5 mr-1" />
-                  UPDATE NOW
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Install Update
                 </Button>
               )}
             </div>

@@ -1,4 +1,4 @@
-use crate::cleaner::disk_util::{expand_path, is_safe_to_delete};
+use crate::cleaner::disk_util::{categorize_extension, expand_path, is_safe_to_delete};
 use crate::models::LargeFileItem;
 use rayon::prelude::*;
 use std::path::PathBuf;
@@ -44,9 +44,18 @@ pub fn scan_large_files(target_dir: Option<String>, min_size_mb: Option<u64>) ->
                             let path = entry.path();
                             let path_str = path.to_string_lossy().to_string();
                             if is_safe_to_delete(&path_str) {
-                                let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-                                let ext = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-                                let modified = meta.modified()
+                                let name = path
+                                    .file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .to_string();
+                                let ext = path
+                                    .extension()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .to_lowercase();
+                                let modified = meta
+                                    .modified()
                                     .ok()
                                     .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                                     .map(|d| d.as_secs() as i64)
@@ -73,18 +82,6 @@ pub fn scan_large_files(target_dir: Option<String>, min_size_mb: Option<u64>) ->
         .collect();
 
     // Sort largest first
-    files.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+    files.sort_by_key(|b| std::cmp::Reverse(b.size_bytes));
     files
-}
-
-fn categorize_extension(ext: &str) -> String {
-    match ext {
-        "mp4" | "mov" | "mkv" | "avi" | "webm" | "m4v" => "video".to_string(),
-        "dmg" | "iso" | "img" | "sparseimage" => "disk_image".to_string(),
-        "zip" | "tar" | "gz" | "7z" | "rar" | "pkg" | "xz" | "bz2" => "archive".to_string(),
-        "mp3" | "wav" | "flac" | "m4a" | "aac" | "ogg" => "audio".to_string(),
-        "pdf" | "psd" | "ai" | "sketch" | "fig" | "doc" | "docx" => "document".to_string(),
-        "sqlite" | "db" | "dump" | "sql" => "code".to_string(),
-        _ => "other".to_string(),
-    }
 }

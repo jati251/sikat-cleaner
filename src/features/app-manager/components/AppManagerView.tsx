@@ -1,36 +1,74 @@
 import React from "react";
-import { useApplicationsQuery, useUninstallAppMutation } from "../api";
+import {
+  useApplicationsQuery,
+  useOrphanedLeftoversQuery,
+  useUninstallAppMutation,
+  useResetAppMutation,
+} from "../api";
+import { useCleanMutation } from "@/features/smart-scan/api";
 import { AppItem, AppSortOption } from "../types";
+import { CleanItem } from "@/types";
 import { useAppStore } from "@/stores/useAppStore";
+import { useItemSelection } from "@/hooks/useItemSelection";
 import { ViewHeader } from "@/components/ui/ViewHeader";
+import { CategoryTabs } from "@/components/ui/CategoryTabs";
+import { CleanItemList } from "@/components/ui/CleanItemList";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { TopProgressBar } from "@/components/ui/TopProgressBar";
-import { formatBytes } from "@/utils/formatters";
+import { OperationProgressModal } from "@/components/ui/OperationProgressModal";
+import { buildCategoryTabs, formatBytes } from "@/utils/formatters";
 import { revealInFinder } from "@/services/tauriClient";
 import {
   Package,
   RefreshCw,
   Search,
-  ExternalLink,
+  FolderOpen,
   Trash2,
   AlertTriangle,
   Layers,
   ArrowUpDown,
+  Loader2,
+  RotateCcw,
+  Ghost,
 } from "lucide-react";
 
 export const AppManagerView: React.FC = () => {
-  const { data: apps = [], isLoading, refetch, isRefetching } = useApplicationsQuery();
-  const uninstallMutation = useUninstallAppMutation();
-  const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
-
-  const [searchQuery, setSearchQuery] = React.useState<string>("" );
+  const [activeTab, setActiveTab] = React.useState<"apps" | "orphans">("apps");
+  const [orphanCategory, setOrphanCategory] = React.useState<string>("all");
+  const [searchQuery, setSearchQuery] = React.useState<string>("");
   const [sortBy, setSortBy] = React.useState<AppSortOption>("size_desc");
   const [appToUninstall, setAppToUninstall] = React.useState<AppItem | null>(null);
+  const [appToReset, setAppToReset] = React.useState<AppItem | null>(null);
+  const [actionError, setActionError] = React.useState<string | null>(null);
+  const [orphanStatus, setOrphanStatus] = React.useState<{
+    text: string;
+    variant: "danger" | "warn";
+  } | null>(null);
+
+  const {
+    data: apps = [],
+    isLoading,
+    refetch,
+    isRefetching,
+  } = useApplicationsQuery(activeTab === "apps");
+
+  const {
+    data: orphanSummary,
+    isLoading: isOrphansLoading,
+    refetch: refetchOrphans,
+    isRefetching: isOrphansRefetching,
+  } = useOrphanedLeftoversQuery(activeTab === "orphans");
+
+  const uninstallMutation = useUninstallAppMutation();
+  const resetMutation = useResetAppMutation();
+  const cleanMutation = useCleanMutation();
+  const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
 
   const filteredAndSortedApps = React.useMemo(() => {
     let result = apps;
@@ -61,13 +99,45 @@ export const AppManagerView: React.FC = () => {
     });
   }, [apps, searchQuery, sortBy]);
 
-  const totalAppSize = React.useMemo(() => {
-    return apps.reduce((acc, curr) => acc + curr.total_size, 0);
-  }, [apps]);
+  const totalAppSize = React.useMemo(
+    () => apps.reduce((acc, curr) => acc + curr.total_size, 0),
+    [apps]
+  );
+
+  // Orphaned Leftovers (Pearcleaner) selection
+  const orphanItems = React.useMemo(() => orphanSummary?.items ?? [], [orphanSummary]);
+  const filteredOrphans = React.useMemo(() => {
+    if (orphanCategory === "all") return orphanItems;
+    return orphanItems.filter((i) => i.category === orphanCategory);
+  }, [orphanItems, orphanCategory]);
+
+  const filteredOrphanBytes = React.useMemo(
+    () => filteredOrphans.reduce((acc, i) => acc + i.size_bytes, 0),
+    [filteredOrphans]
+  );
+
+  const orphanCategories = React.useMemo(
+    () => buildCategoryTabs(orphanItems),
+    [orphanItems]
+  );
+
+  const {
+    selectedIds: selectedOrphanIds,
+    selectedSet: selectedOrphanSet,
+    toggleItem: toggleOrphan,
+    selectAll: selectAllOrphans,
+    clearAll: clearAllOrphans,
+    selectedCount: selectedOrphanCount,
+    totalSelectedBytes: selectedOrphanBytes,
+  } = useItemSelection<CleanItem>({
+    items: filteredOrphans,
+    getItemId: (i) => i.id,
+    getItemBytes: (i) => i.size_bytes,
+  });
 
   const handleConfirmUninstall = async () => {
     if (!appToUninstall) return;
-
+    setActionError(null);
     try {
       await uninstallMutation.mutateAsync({
         appPath: appToUninstall.app_path,
@@ -76,254 +146,487 @@ export const AppManagerView: React.FC = () => {
       const reclaimed = appToUninstall.total_size;
       setAppToUninstall(null);
       setLastReclaimed(reclaimed);
-      refetch();
     } catch (e) {
-      console.error("Uninstall failed:", e);
+      setActionError(String(e));
+    }
+  };
+
+  const handleConfirmReset = async () => {
+    if (!appToReset) return;
+    setActionError(null);
+    try {
+      const reclaimed = await resetMutation.mutateAsync(appToReset.leftover_paths);
+      setAppToReset(null);
+      if (reclaimed > 0) {
+        setLastReclaimed(reclaimed);
+      }
+    } catch (e) {
+      setActionError(String(e));
+    }
+  };
+
+  const handleCleanOrphans = async () => {
+    const paths = filteredOrphans
+      .filter((i) => selectedOrphanSet.has(i.id))
+      .map((i) => i.path);
+    if (paths.length === 0) return;
+    setOrphanStatus(null);
+
+    try {
+      const res = await cleanMutation.mutateAsync({ paths, useTrash: true });
+      clearAllOrphans();
+      if (res.reclaimed_bytes > 0) {
+        setLastReclaimed(res.reclaimed_bytes);
+      }
+      if (res.failed_items.length > 0) {
+        setOrphanStatus({
+          text: `Cleaned with ${res.failed_items.length} skipped item(s): ${res.failed_items[0]}`,
+          variant: "warn",
+        });
+      }
+      refetchOrphans();
+    } catch (e) {
+      setOrphanStatus({
+        text: `Failed to remove orphaned leftovers: ${String(e)}`,
+        variant: "danger",
+      });
     }
   };
 
   return (
-    <div className="h-full flex flex-col p-4 sm:p-5 space-y-4 overflow-hidden relative font-['VT323']">
-      {/* Background Fetch / Rescan Progress Bar */}
-      <TopProgressBar isLoading={isRefetching} />
+    <div className="h-full flex flex-col px-5 py-4 space-y-3.5 overflow-hidden relative">
+      <TopProgressBar isLoading={isRefetching || isOrphansRefetching} />
 
-      {/* Header */}
+      <OperationProgressModal
+        isOpen={cleanMutation.isPending}
+        title="Cleaning Orphaned Leftovers"
+        stage="Moving residual folders from uninstalled apps to Trash…"
+        indeterminate={true}
+        subdetail={`${selectedOrphanCount} items (${formatBytes(selectedOrphanBytes)})`}
+      />
+
       <ViewHeader
         icon={Package}
-        iconColor="text-[#00f0ff]"
-        iconBg="bg-[#0e131b] border-[#2a3b50]"
-        title="APPLICATION UNINSTALLER"
-        description="Completely remove applications along with orphaned caches, plist preferences, and Application Support."
+        iconColor="text-[#ff9f0a]"
+        iconBg="bg-[#ff9f0a]/12 border-[#ff9f0a]/20"
+        title="Application Uninstaller & Orphans"
+        description="Deep-uninstall apps, reset app settings to factory defaults, or sweep orphaned leftovers."
         actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => refetch()}
-            isLoading={isLoading || isRefetching}
-          >
-            <RefreshCw className="h-3 w-3 mr-1" />
-            RE-SCAN
-          </Button>
+          <div className="flex items-center gap-2">
+            {/* Segmented Mode Switcher */}
+            <div className="flex items-center bg-black/25 p-0.5 rounded-[7px] border border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => setActiveTab("apps")}
+                className={`px-2.5 py-1 rounded-[5px] text-[11.5px] font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === "apps"
+                    ? "bg-white/[0.12] text-white"
+                    : "text-white/55 hover:text-white/85"
+                }`}
+              >
+                <Package className="h-3 w-3" />
+                Installed Apps
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("orphans")}
+                className={`px-2.5 py-1 rounded-[5px] text-[11.5px] font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === "orphans"
+                    ? "bg-white/[0.12] text-white"
+                    : "text-white/55 hover:text-white/85"
+                }`}
+              >
+                <Ghost className="h-3 w-3" />
+                Orphaned Leftovers
+              </button>
+            </div>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => (activeTab === "apps" ? refetch() : refetchOrphans())}
+              isLoading={
+                activeTab === "apps"
+                  ? isLoading || isRefetching
+                  : isOrphansLoading || isOrphansRefetching
+              }
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Rescan
+            </Button>
+
+            {activeTab === "orphans" && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={handleCleanOrphans}
+                disabled={selectedOrphanCount === 0 || cleanMutation.isPending}
+                isLoading={cleanMutation.isPending}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Clean ({formatBytes(selectedOrphanBytes)})
+              </Button>
+            )}
+          </div>
         }
       />
 
-      {/* Search, Sort & Stats Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 flex-shrink-0">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
-          {/* Search Input */}
-          <div className="relative flex-1 max-w-full sm:max-w-xs">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-[#506882]" />
-            <input
-              type="text"
-              placeholder="Search applications..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#0e131b] border-2 border-[#2a3b50] pl-9 pr-3 py-1.5 text-lg text-[#e2f1f8] placeholder-[#506882] focus:outline-none focus:border-[#00f0ff]"
-            />
-          </div>
-
-          {/* Sort Selector */}
-          <div className="flex items-center gap-2 bg-[#0e131b] border-2 border-[#2a3b50] px-2.5 py-1 text-base text-[#e2f1f8] flex-shrink-0">
-            <ArrowUpDown className="h-3.5 w-3.5 text-[#00f0ff]" />
-            <span className="text-xs text-[#506882] font-['Press_Start_2P'] uppercase">SORT:</span>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as AppSortOption)}
-              className="bg-transparent text-[#00f0ff] text-base focus:outline-none cursor-pointer"
-            >
-              <option value="size_desc" className="bg-[#0e131b] text-[#e2f1f8]">SIZE (LARGEST)</option>
-              <option value="size_asc" className="bg-[#0e131b] text-[#e2f1f8]">SIZE (SMALLEST)</option>
-              <option value="name_asc" className="bg-[#0e131b] text-[#e2f1f8]">NAME (A-Z)</option>
-              <option value="name_desc" className="bg-[#0e131b] text-[#e2f1f8]">NAME (Z-A)</option>
-              <option value="leftovers_desc" className="bg-[#0e131b] text-[#e2f1f8]">LEFTOVERS (LARGEST)</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Global Summary Count & Total */}
-        <div className="flex items-center justify-between sm:justify-end gap-3 text-base text-[#e2f1f8] flex-shrink-0">
-          <span>[{apps.length} APPS DETECTED]</span>
-          <span className="text-[#00f0ff] font-bold text-lg">TOTAL: {formatBytes(totalAppSize)}</span>
-        </div>
-      </div>
-
-      {/* Main List */}
-      <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-        {isLoading || isRefetching ? (
-          <LoadingState
-            title="SCANNING APPLICATIONS"
-            label="Reading /Applications and parsing bundle trees..."
-            stages={[
-              "Reading /Applications and ~/Applications...",
-              "Parsing Info.plist bundle signatures & versions...",
-              "Analyzing Application Support & Cache footprints...",
-              "Calculating leftover storage usage...",
-              "Finalizing application catalog...",
-            ]}
-          />
-        ) : filteredAndSortedApps.length === 0 ? (
-          <EmptyState
-            title="NO MATCHING APPS"
-            description="Try searching with a different application or bundle name."
-          />
-        ) : (
-          filteredAndSortedApps.map((app) => (
-            <div
-              key={app.id}
-              className="flex flex-col sm:flex-row sm:items-center justify-between p-3 border-2 border-[#2a3b50] bg-[#182230] hover:border-[#506882] shadow-[2px_2px_0_#06101a] transition-all gap-3"
-            >
-              <div className="flex items-center gap-3 min-w-0 pr-0 sm:pr-4 flex-1">
-                <div className="p-2 border border-[#2a3b50] bg-[#0e131b] text-[#00f0ff] flex-shrink-0">
-                  <Layers className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-lg text-[#e2f1f8] truncate">
-                      {app.name}
-                    </span>
-                    <Badge variant="neutral">v{app.version}</Badge>
-                  </div>
-                  <p className="text-xs text-[#506882] truncate font-mono">
-                    {app.bundle_id}
-                  </p>
-                  {app.leftovers_size > 0 && (
-                    <p className="text-sm text-[#00ff88] mt-0.5">
-                      INCLUDES {formatBytes(app.leftovers_size)} ASSOCIATED LEFTOVERS
-                    </p>
-                  )}
-                </div>
+      {activeTab === "apps" ? (
+        <>
+          {/* Search, Sort & Summary Bar */}
+          <div className="flex items-center justify-between gap-3 flex-shrink-0 flex-wrap">
+            <div className="flex items-center gap-2 flex-1 min-w-[240px]">
+              <div className="relative flex-1 max-w-xs">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/35 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Filter applications…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full h-7 bg-black/25 border border-white/[0.1] rounded-[7px] pl-8 pr-3 text-[12.5px] text-white/90 placeholder-white/35 focus:outline-none focus:border-[#0a84ff]"
+                />
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-3 flex-shrink-0 border-t sm:border-t-0 border-[#2a3b50]/60 pt-2 sm:pt-0">
-                <div className="text-left sm:text-right">
-                  <span className="text-lg font-bold text-[#00f0ff] block">
-                    {formatBytes(app.total_size)}
-                  </span>
-                  <span className="text-xs text-[#506882] block font-mono">
-                    App: {formatBytes(app.app_size)}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    title="Reveal in Finder"
-                    onClick={() => revealInFinder(app.app_path)}
-                    className="p-1 border border-[#2a3b50] bg-[#0e131b] text-[#506882] hover:text-[#00f0ff] hover:border-[#00f0ff] cursor-pointer"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </button>
-
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={() => setAppToUninstall(app)}
-                    className="px-3 shadow-[2px_2px_0_#380817]"
-                  >
-                    <Trash2 className="h-3 w-3 mr-1" />
-                    UNINSTALL
-                  </Button>
-                </div>
+              <div className="flex items-center gap-1.5 h-7 bg-white/[0.05] border border-white/[0.08] rounded-[7px] px-2.5 flex-shrink-0">
+                <ArrowUpDown className="h-3 w-3 text-white/45" />
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as AppSortOption)}
+                  aria-label="Sort applications"
+                  className="bg-transparent text-white/80 text-[12px] focus:outline-none cursor-pointer"
+                >
+                  <option value="size_desc" className="bg-[#23262b] text-white">
+                    Size: Largest
+                  </option>
+                  <option value="size_asc" className="bg-[#23262b] text-white">
+                    Size: Smallest
+                  </option>
+                  <option value="name_asc" className="bg-[#23262b] text-white">
+                    Name: A–Z
+                  </option>
+                  <option value="name_desc" className="bg-[#23262b] text-white">
+                    Name: Z–A
+                  </option>
+                  <option value="leftovers_desc" className="bg-[#23262b] text-white">
+                    Leftovers: Largest
+                  </option>
+                </select>
               </div>
             </div>
-          ))
-        )}
-      </div>
 
-      {/* Confirmation & Progress Modal */}
+            <div className="flex items-center gap-3 text-[12px] text-white/50 tabular-nums flex-shrink-0">
+              <span>{apps.length} apps</span>
+              <span className="text-white/20">•</span>
+              <span className="text-white/85 font-medium">
+                {formatBytes(totalAppSize)} total
+              </span>
+            </div>
+          </div>
+
+          {/* Grouped App List */}
+          <div className="flex-1 overflow-y-auto mac-scroll pb-2">
+            {isLoading || isRefetching ? (
+              <LoadingState
+                title="Scanning Applications"
+                label="Reading /Applications and parsing bundle trees…"
+                stages={[
+                  "Reading /Applications and ~/Applications…",
+                  "Parsing Info.plist bundle signatures & versions…",
+                  "Analyzing Containers, Application Support & Cache footprints…",
+                  "Calculating leftover storage usage…",
+                  "Finalizing application catalog…",
+                ]}
+              />
+            ) : filteredAndSortedApps.length === 0 ? (
+              <EmptyState
+                title="No Matching Applications"
+                description="Try searching with a different application or bundle identifier."
+              />
+            ) : (
+              <div className="mac-group divide-y divide-white/[0.06]">
+                {filteredAndSortedApps.map((app) => (
+                  <div
+                    key={app.id}
+                    className="group flex items-center justify-between px-3.5 py-2.5 hover:bg-white/[0.035] transition-colors gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="h-8 w-8 rounded-[8px] bg-white/[0.06] border border-white/[0.08] text-[#ff9f0a] flex items-center justify-center flex-shrink-0">
+                        <Layers className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[13px] font-medium text-white/92 truncate">
+                            {app.name}
+                          </span>
+                          <Badge variant="neutral" className="flex-shrink-0">
+                            v{app.version}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-white/40 truncate font-mono">
+                          {app.bundle_id}
+                        </p>
+                        {app.leftovers_size > 0 && (
+                          <p className="text-[11px] text-[#30d158] mt-0.5 tabular-nums">
+                            +{formatBytes(app.leftovers_size)} associated leftovers ({app.leftover_paths.length} items)
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 flex-shrink-0">
+                      <div className="text-right tabular-nums">
+                        <span className="text-[13px] font-semibold text-white/90 block leading-tight">
+                          {formatBytes(app.total_size)}
+                        </span>
+                        <span className="text-[11px] text-white/40 block">
+                          App: {formatBytes(app.app_size)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          title="Reveal in Finder"
+                          aria-label={`Reveal ${app.name} in Finder`}
+                          onClick={() => revealInFinder(app.app_path)}
+                          className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/45 hover:bg-white/[0.08] hover:text-white/90 transition-colors cursor-pointer"
+                        >
+                          <FolderOpen className="h-3.5 w-3.5" />
+                        </button>
+
+                        {app.leftover_paths.length > 0 && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            title="Reset app data & preferences without deleting the app"
+                            onClick={() => {
+                              setActionError(null);
+                              setAppToReset(app);
+                            }}
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            Reset
+                          </Button>
+                        )}
+
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setActionError(null);
+                            setAppToUninstall(app);
+                          }}
+                          className="hover:bg-[#ff453a]/15 hover:text-[#ff6961] hover:border-[#ff453a]/30"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Uninstall
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          {orphanStatus && (
+            <ErrorBanner
+              message={orphanStatus.text}
+              variant={orphanStatus.variant}
+              onDismiss={() => setOrphanStatus(null)}
+            />
+          )}
+
+          <CategoryTabs
+            tabs={orphanCategories}
+            activeTab={orphanCategory}
+            onChange={setOrphanCategory}
+          />
+
+          <div className="flex-1 overflow-y-auto mac-scroll pb-2">
+            {isOrphansLoading || isOrphansRefetching ? (
+              <LoadingState
+                title="Scanning Orphaned Leftovers"
+                label="Cross-checking ~/Library against installed macOS applications…"
+                stages={[
+                  "Indexing installed bundles in /Applications & ~/Applications…",
+                  "Checking ~/Library/Application Support & Caches…",
+                  "Scanning Containers, Saved State & HTTPStorages…",
+                  "Filtering out Apple & system services…",
+                ]}
+              />
+            ) : (
+              <CleanItemList
+                items={filteredOrphans}
+                selectedIds={selectedOrphanIds}
+                onToggleItem={toggleOrphan}
+                onSelectAll={selectAllOrphans}
+                onClearAll={clearAllOrphans}
+                totalBytes={filteredOrphanBytes}
+                badgeVariant="amber"
+                emptyTitle="No Orphaned Leftovers"
+                emptyDescription="All detected ~/Library folders match currently installed applications."
+              />
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Uninstall Confirmation Modal */}
       {appToUninstall && (
         <Modal
           isOpen={Boolean(appToUninstall)}
+          preventClose={uninstallMutation.isPending}
           onClose={() => {
-            if (!uninstallMutation.isPending) setAppToUninstall(null);
+            if (!uninstallMutation.isPending) {
+              setActionError(null);
+              setAppToUninstall(null);
+            }
           }}
           title={
             uninstallMutation.isPending
-              ? "DEEP UNINSTALLING APPLICATION"
-              : `UNINSTALL: ${appToUninstall.name}`
+              ? `Uninstalling ${appToUninstall.name}…`
+              : `Uninstall ${appToUninstall.name}`
           }
         >
           {uninstallMutation.isPending ? (
-            <div className="py-4 flex flex-col items-center text-center space-y-3 font-['VT323']">
-              <div className="data-state-blocks mb-2">
-                <i />
-                <i />
-                <i />
-              </div>
-              <span className="text-xs font-['Press_Start_2P'] uppercase text-[#ff2a6d]">
-                DELETING BUNDLE & RESIDUALS...
-              </span>
-              <p className="text-lg text-[#e2f1f8]">
-                Purging {appToUninstall.name} and {appToUninstall.leftover_paths.length} residual items
+            <div className="py-5 flex flex-col items-center text-center space-y-3">
+              <Loader2 className="h-6 w-6 text-[#ff453a] animate-spin" />
+              <p className="text-[13px] font-medium text-white/90">
+                Removing bundle and {appToUninstall.leftover_paths.length} residual items…
               </p>
-              <div className="w-full max-w-xs pt-2">
-                <ProgressBar indeterminate color="rose" size="sm" />
+              <div className="w-full max-w-xs pt-1">
+                <ProgressBar indeterminate color="rose" size="xs" />
               </div>
             </div>
           ) : (
-            <div className="space-y-4 font-['VT323'] text-left">
-              <div className="p-3 border-2 border-[#ffb703] bg-[#0e131b] flex items-start gap-2.5">
-                <AlertTriangle className="h-5 w-5 text-[#ffb703] flex-shrink-0 mt-0.5" />
-                <div className="text-base text-[#e2f1f8]">
-                  <strong className="text-[#ffb703] font-['Press_Start_2P'] text-[10px] uppercase block mb-1">
-                    WARNING: ACTION CANNOT BE UNDONE
+            <div className="space-y-4">
+              <div className="p-3 rounded-[9px] bg-[#ff9f0a]/10 border border-[#ff9f0a]/25 flex items-start gap-2.5 text-[12.5px] text-white/85">
+                <AlertTriangle className="h-4 w-4 text-[#ff9f0a] flex-shrink-0 mt-0.5" />
+                <div>
+                  <strong className="text-[#ffb340] font-semibold block mb-0.5">
+                    Move to Trash
                   </strong>
-                  You are about to completely remove this application and all associated user data, caches, and preferences.
+                  The application bundle and all associated user data, caches, and preferences will be moved to macOS Trash.
                 </div>
               </div>
 
-              <div className="space-y-2 text-base text-[#e2f1f8]">
-                <div className="flex justify-between border-b border-[#2a3b50] pb-1">
-                  <span className="text-[#506882]">APP BUNDLE:</span>
-                  <span className="text-right truncate font-mono text-sm max-w-xs">{appToUninstall.app_path}</span>
+              <div className="mac-group divide-y divide-white/[0.06] text-[12.5px]">
+                <div className="px-3.5 py-2 flex justify-between gap-4">
+                  <span className="text-white/45">Bundle</span>
+                  <span className="text-right truncate font-mono text-[11.5px] text-white/80 max-w-xs">
+                    {appToUninstall.app_path}
+                  </span>
                 </div>
-                <div className="flex justify-between border-b border-[#2a3b50] pb-1">
-                  <span className="text-[#506882]">MAIN SIZE:</span>
-                  <span className="text-[#00f0ff]">{formatBytes(appToUninstall.app_size)}</span>
+                <div className="px-3.5 py-2 flex justify-between tabular-nums">
+                  <span className="text-white/45">Application Size</span>
+                  <span className="text-white/85">{formatBytes(appToUninstall.app_size)}</span>
                 </div>
-                <div className="flex justify-between border-b border-[#2a3b50] pb-1">
-                  <span className="text-[#506882]">LEFTOVER RESIDUALS:</span>
-                  <span className="text-[#00ff88]">{formatBytes(appToUninstall.leftovers_size)} ({appToUninstall.leftover_paths.length} files/dirs)</span>
+                <div className="px-3.5 py-2 flex justify-between tabular-nums">
+                  <span className="text-white/45">Residual Leftovers</span>
+                  <span className="text-[#30d158]">
+                    {formatBytes(appToUninstall.leftovers_size)} ({appToUninstall.leftover_paths.length} items)
+                  </span>
                 </div>
-                <div className="flex justify-between pt-1 text-lg font-bold">
-                  <span className="text-[#e2f1f8]">TOTAL RECLAIMABLE:</span>
-                  <span className="text-[#00f0ff]">{formatBytes(appToUninstall.total_size)}</span>
+                <div className="px-3.5 py-2 flex justify-between font-semibold tabular-nums">
+                  <span className="text-white/85">Total Reclaimable</span>
+                  <span className="text-[#0a84ff]">{formatBytes(appToUninstall.total_size)}</span>
                 </div>
               </div>
 
               {appToUninstall.leftover_paths.length > 0 && (
-                <div className="p-2 border border-[#2a3b50] bg-[#0e131b] max-h-28 overflow-y-auto space-y-1">
-                  <span className="text-xs text-[#506882] font-['Press_Start_2P'] uppercase block">
-                    DETECTED RESIDUAL PATHS:
+                <div className="p-2.5 rounded-[8px] bg-black/25 border border-white/[0.08] max-h-28 overflow-y-auto space-y-1">
+                  <span className="text-[10.5px] font-medium text-white/45 block">
+                    Detected residual paths:
                   </span>
                   {appToUninstall.leftover_paths.map((p) => (
-                    <div key={p} className="text-xs text-[#88a7be] font-mono truncate">
+                    <div key={p} className="text-[11px] text-white/60 font-mono truncate">
                       • {p}
                     </div>
                   ))}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-3 pt-3 border-t-2 border-[#2a3b50]">
+              {actionError && (
+                <div className="p-2.5 rounded-[8px] bg-[#ff453a]/10 border border-[#ff453a]/30 text-[#ff6961] text-[12px]">
+                  Uninstall failed: {actionError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
                 <Button
                   variant="secondary"
-                  size="md"
+                  size="sm"
                   onClick={() => setAppToUninstall(null)}
                 >
-                  CANCEL
+                  Cancel
                 </Button>
                 <Button
                   variant="danger"
-                  size="md"
+                  size="sm"
                   onClick={handleConfirmUninstall}
-                  className="px-5 shadow-[3px_3px_0_#380817]"
                 >
-                  <Trash2 className="h-4 w-4 mr-1.5" />
-                  CONFIRM UNINSTALL ({formatBytes(appToUninstall.total_size)})
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Uninstall ({formatBytes(appToUninstall.total_size)})
                 </Button>
               </div>
             </div>
           )}
+        </Modal>
+      )}
+
+      {/* App Reset Confirmation Modal (Pearcleaner / CleanMyMac Reset) */}
+      {appToReset && (
+        <Modal
+          isOpen={Boolean(appToReset)}
+          preventClose={resetMutation.isPending}
+          onClose={() => {
+            if (!resetMutation.isPending) {
+              setActionError(null);
+              setAppToReset(null);
+            }
+          }}
+          title={`Reset ${appToReset.name}`}
+        >
+          <div className="space-y-4">
+            <div className="p-3 rounded-[9px] bg-[#0a84ff]/10 border border-[#0a84ff]/25 flex items-start gap-2.5 text-[12.5px] text-white/85">
+              <RotateCcw className="h-4 w-4 text-[#0a84ff] flex-shrink-0 mt-0.5" />
+              <div>
+                <strong className="text-[#5ac8fa] font-semibold block mb-0.5">
+                  Factory Reset App Data
+                </strong>
+                Keeps <strong>{appToReset.name}.app</strong> installed while moving {appToReset.leftover_paths.length} cache, preference, and support items ({formatBytes(appToReset.leftovers_size)}) to Trash.
+              </div>
+            </div>
+
+            {actionError && (
+              <div className="p-2.5 rounded-[8px] bg-[#ff453a]/10 border border-[#ff453a]/30 text-[#ff6961] text-[12px]">
+                Reset failed: {actionError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setAppToReset(null)}
+                disabled={resetMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleConfirmReset}
+                isLoading={resetMutation.isPending}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset App ({formatBytes(appToReset.leftovers_size)})
+              </Button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

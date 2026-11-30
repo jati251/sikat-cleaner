@@ -1,267 +1,136 @@
 @import "tailwindcss";
 
-/* Sikat Cleaner Custom Cyber-Scrub Retro Palette */
+/* Sikat Cleaner — Midnight Sapphire & Frosted Platinum macOS Theme */
 @theme {
-  --font-pixel: "Press Start 2P", monospace;
-  --font-terminal: "VT323", monospace;
-  --font-code: "JetBrains Mono", monospace;
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, "Cascadia Mono", monospace;
 
-  --color-pixel-bg: #0e131b;
-  --color-pixel-panel: #182230;
-  --color-pixel-line: #2a3b50;
-  --color-pixel-muted: #506882;
-  --color-pixel-text: #e2f1f8;
-  --color-pixel-primary: #00f0ff;
-  --color-pixel-accent: #00ff88;
-  --color-pixel-warn: #ffb703;
-  --color-pixel-danger: #ff2a6d;
-  --color-pixel-shadow: #06101a;
+  --color-mac-sidebar: #090d16;
+  --color-mac-window: #0d1320;
+  --color-mac-surface: #131b2c;
+  --color-mac-elevated: #1a2438;
+  --color-mac-statusbar: #080c14;
 
-  --color-slate-50: #e2f1f8;
-  --color-slate-100: #e2f1f8;
-  --color-slate-200: #d0e4ee;
-  --color-slate-300: #b5d1e0;
-  --color-slate-400: #88a7be;
-  --color-slate-500: #506882;
-  --color-slate-600: #3b5066;
-  --color-slate-700: #2a3b50;
-  --color-slate-800: #182230;
-  --color-slate-900: #0e131b;
-  --color-slate-950: #080c12;
-
-  --color-emerald-300: #00ff88;
-  --color-emerald-400: #00ff88;
-  --color-emerald-500: #00e67a;
-  --color-emerald-900: #182230;
-  --color-emerald-950: #0e131b;
-
-  --color-rose-300: #ff5287;
-  --color-rose-400: #ff3d79;
-  --color-rose-500: #ff2a6d;
-  --color-rose-900: #380817;
-  --color-rose-950: #0e131b;
-
-  --color-cyan-300: #38f5ff;
-  --color-cyan-400: #00f0ff;
-  --color-cyan-500: #00f0ff;
-  --color-cyan-950: #0e131b;
-
-  --color-amber-400: #ffb703;
-  --color-amber-500: #ffb703;
-  --color-amber-950: #0e131b;
+  --color-mac-accent: #0ea5e9;
+  --color-mac-accent-hover: #38bdf8;
+  --color-mac-sapphire: #2563eb;
+  --color-mac-green: #34d399;
+  --color-mac-amber: #fbbf24;
+  --color-mac-red: #f43f5e;
+  --color-mac-cyan: #38bdf8;
+  --color-mac-purple: #a78bfa;
 }
 
 :root {
-  --background: #0e131b;
-  --foreground: #e2f1f8;
-  --surface: #182230;
-  --line: #2a3b50;
-  --accent: #00f0ff;
-  --pixel-shadow: #06101a;
+  --mac-bg: #0d1320;
+  --mac-sidebar: #090d16;
+  --mac-surface: #131b2c;
+  --mac-border: rgba(186, 214, 255, 0.09);
+  --mac-border-strong: rgba(186, 214, 255, 0.16);
+  --mac-text: #f1f5f9;
+  --mac-text-secondary: #94a3b8;
+  --mac-text-tertiary: #64748b;
+  --scrollbar-thumb: rgba(148, 184, 232, 0.24);
+  --scrollbar-track: transparent;
   color-scheme: dark;
+  accent-color: #0ea5e9;
 }
 
 * {
-  user-select: none;
-  -webkit-user-select: none;
   box-sizing: border-box;
 }
 
-body {
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
   margin: 0;
   padding: 0;
-  background-color: #0e131b;
-  color: #e2f1f8;
-  font-family: "VT323", monospace;
+  background-color: var(--mac-bg);
+  color: var(--mac-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-/* Retro custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Native-feel desktop scrollbars using standard CSS with WebKit fallback */
+.mac-scroll,
+* {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-::-webkit-scrollbar-track {
-  background: #0e131b;
-}
+@supports not (scrollbar-color: auto) {
+  .mac-scroll,
+  * {
+    scrollbar-width: auto;
+  }
 
-::-webkit-scrollbar-thumb {
-  background: #2a3b50;
-  border-radius: 0;
-}
+  .mac-scroll::-webkit-scrollbar,
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #506882;
-}
+  .mac-scroll::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
-/* Sikat Cleaner Signature Pixel Loader Blocks */
-.data-state {
-  min-height: 200px;
-  width: 100%;
-  padding: 2rem 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 0.75rem;
-  text-align: center;
-  font-family: "VT323", monospace;
-  color: #e2f1f8;
-}
+  .mac-scroll::-webkit-scrollbar-thumb,
+  *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
 
-.data-state strong {
-  font-size: 1.4rem;
-  font-weight: 400;
-  letter-spacing: 0.05em;
-}
-
-.data-state p {
-  margin: 0;
-  max-width: 360px;
-  font-size: 1.15rem;
-  line-height: 1.35;
-  color: #88a7be;
-}
-
-.data-state-blocks {
-  display: flex;
-  gap: 6px;
-}
-
-.data-state-blocks i {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  background: #00f0ff;
-  animation: pixel-loading 1.2s steps(2) infinite;
-}
-
-.data-state-blocks i:nth-child(2) {
-  animation-delay: 0.2s;
-  background: #00ff88;
-}
-
-.data-state-blocks i:nth-child(3) {
-  animation-delay: 0.4s;
-  background: #ff2a6d;
-}
-
-@keyframes pixel-loading {
-  50% {
-    opacity: 0.2;
-    transform: translateY(-2px);
+  .mac-scroll::-webkit-scrollbar-thumb:hover,
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 184, 232, 0.42);
+    border: 2px solid transparent;
+    background-clip: content-box;
   }
 }
 
-/* Sikat Cleaner Electric Rainbow Stripe */
-.pixel-rainbow-bar {
+/* Tabular numbers for live metrics & file sizes */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cool Midnight Frosted Glass Surfaces */
+.mac-card {
   background: linear-gradient(
-    90deg,
-    #00f0ff 0 25%,
-    #00ff88 25% 50%,
-    #ffb703 50% 75%,
-    #ff2a6d 75%
+    180deg,
+    rgba(186, 214, 255, 0.055) 0%,
+    rgba(148, 184, 232, 0.022) 100%
   );
+  border: 1px solid rgba(186, 214, 255, 0.09);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1px 0 rgba(219, 234, 254, 0.075),
+    0 6px 20px rgba(2, 6, 18, 0.32);
 }
 
-/* Retro Pixel Panels and Cards */
-.pixel-panel {
-  background-color: #182230;
-  border: 2px solid #2a3b50;
-  box-shadow: 4px 4px 0 #06101a;
+.mac-group {
+  background: linear-gradient(
+    180deg,
+    rgba(186, 214, 255, 0.045) 0%,
+    rgba(148, 184, 232, 0.018) 100%
+  );
+  border: 1px solid rgba(186, 214, 255, 0.09);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1px 0 rgba(219, 234, 254, 0.065),
+    0 6px 20px rgba(2, 6, 18, 0.28);
+  overflow: hidden;
 }
 
-.pixel-card {
-  background-color: #182230;
-  border: 2px solid #2a3b50;
-  box-shadow: 3px 3px 0 #06101a;
-  transition: border-color 0.15s, transform 0.1s, box-shadow 0.1s;
-}
-
-.pixel-card:hover {
-  border-color: #506882;
-}
-
-.pixel-card.is-active {
-  border-color: #00f0ff;
-  box-shadow: 4px 4px 0 #062a38;
-}
-
-/* Pixel Buttons */
-.pixel-btn-primary {
-  background-color: #00f0ff;
-  border: 2px solid #00f0ff;
-  color: #0e131b;
-  font-family: "Press Start 2P", monospace;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  box-shadow: 4px 4px 0 #062a38;
-  transition: background-color 0.15s, transform 0.1s, box-shadow 0.1s;
-}
-
-.pixel-btn-primary:hover:not(:disabled) {
-  background-color: #38f5ff;
-  border-color: #38f5ff;
-  transform: translate(-1px, -1px);
-  box-shadow: 5px 5px 0 #062a38;
-}
-
-.pixel-btn-primary:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow: 2px 2px 0 #062a38;
-}
-
-.pixel-btn-secondary {
-  background-color: #182230;
-  border: 2px solid #2a3b50;
-  color: #e2f1f8;
-  font-family: "Press Start 2P", monospace;
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  box-shadow: 3px 3px 0 #06101a;
-  transition: background-color 0.15s, border-color 0.15s, transform 0.1s, box-shadow 0.1s;
-}
-
-.pixel-btn-secondary:hover:not(:disabled) {
-  background-color: #202e40;
-  border-color: #00f0ff;
-  color: #00f0ff;
-  transform: translate(-1px, -1px);
-}
-
-.pixel-btn-secondary:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 #06101a;
-}
-
-.pixel-btn-danger {
-  background-color: #ff2a6d;
-  border: 2px solid #ff2a6d;
-  color: #0e131b;
-  font-family: "Press Start 2P", monospace;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  box-shadow: 4px 4px 0 #380817;
-  transition: background-color 0.15s, transform 0.1s, box-shadow 0.1s;
-}
-
-.pixel-btn-danger:hover:not(:disabled) {
-  background-color: #ff5287;
-  transform: translate(-1px, -1px);
-}
-
-.pixel-btn-danger:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow: 2px 2px 0 #380817;
-}
-
-/* Pixel Radar & CRT Scanner Animation */
+/* Radar sweep animation for Smart Scan */
 @keyframes radar-sweep {
   0% {
     transform: rotate(0deg);
@@ -272,37 +141,57 @@ body {
 }
 
 .animate-radar-sweep {
-  animation: radar-sweep 3s linear infinite;
+  animation: radar-sweep 2.2s linear infinite;
 }
 
-/* CRT Scanline overlay */
-.crt-screen {
-  position: relative;
-  overflow: hidden;
+/* Subtle breathing aura for hero orb */
+@keyframes orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
 }
 
-.crt-screen::before {
-  content: " ";
-  display: block;
-  position: absolute;
-  top: 0; left: 0; bottom: 0; right: 0;
-  background: linear-gradient(
-    rgba(14, 19, 27, 0) 50%,
-    rgba(0, 0, 0, 0.35) 50%
-  );
-  background-size: 100% 4px;
-  z-index: 20;
-  pointer-events: none;
-  opacity: 0.65;
+.animate-orb-breathe {
+  animation: orb-breathe 4.5s ease-in-out infinite;
+}
+
+/* Native macOS spinner */
+@keyframes mac-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-mac-spin {
+  animation: mac-spin 0.85s linear infinite;
 }
 
 /* Selection */
 ::selection {
-  background: #00f0ff;
-  color: #0e131b;
+  background: rgba(14, 165, 233, 0.36);
+  color: #f8fafc;
 }
 
+/* Focus ring matching sapphire brand accent */
 :where(a, button, input, select, [role="tab"]):focus-visible {
-  outline: 2px solid #00f0ff;
-  outline-offset: 2px;
+  outline: 2px solid rgba(56, 189, 248, 0.85);
+  outline-offset: 1px;
+}
+
+/* Native <dialog> modal scroll-chaining prevention and midnight sheet backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(4, 8, 18, 0.68);
+  backdrop-filter: blur(12px);
 }

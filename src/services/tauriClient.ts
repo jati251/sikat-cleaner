@@ -1,10 +1,21 @@
+import type React from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 /**
  * Checks if the code is executing inside a Tauri webview
  */
 export function isTauriEnvironment(): boolean {
   return typeof window !== "undefined" && Boolean("__TAURI_INTERNALS__" in window);
+}
+
+/**
+ * Safely starts native window dragging on single primary-button mousedown in Tauri.
+ */
+export function startWindowDragging(e: React.MouseEvent): void {
+  if (e.button === 0 && e.detail === 1 && isTauriEnvironment()) {
+    void getCurrentWindow().startDragging();
+  }
 }
 
 /**
@@ -249,7 +260,53 @@ function getMockDataForCommand<T>(cmd: string, _args?: Record<string, unknown>):
             ],
           },
         },
-        items: [],
+        items: [
+          {
+            id: "xcode-dd-1",
+            title: "Xcode DerivedData: MyProject",
+            category: "Xcode Junk",
+            path: "/Users/user/Library/Developer/Xcode/DerivedData/MyProject",
+            size_bytes: 5200000000,
+            is_safe_to_delete: true,
+            description: "Build indexes, intermediates, and module cache",
+          },
+          {
+            id: "xcode-device-support",
+            title: "iOS Device Support Symbols",
+            category: "Xcode Junk",
+            path: "/Users/user/Library/Developer/Xcode/iOS DeviceSupport",
+            size_bytes: 2600000000,
+            is_safe_to_delete: true,
+            description: "Physical iOS device debug symbols",
+          },
+          {
+            id: "homebrew-cache",
+            title: "Homebrew Download Cache",
+            category: "Package Managers",
+            path: "/Users/user/Library/Caches/Homebrew",
+            size_bytes: 2100000000,
+            is_safe_to_delete: true,
+            description: "Cached bottle downloads",
+          },
+          {
+            id: "npm-cacache",
+            title: "NPM Global Cache",
+            category: "Package Managers",
+            path: "/Users/user/.npm/_cacache",
+            size_bytes: 1400000000,
+            is_safe_to_delete: true,
+            description: "Locally cached npm package tarballs",
+          },
+          {
+            id: "cargo-registry-cache",
+            title: "Rust Cargo Crates Cache",
+            category: "Package Managers",
+            path: "/Users/user/.cargo/registry/cache",
+            size_bytes: 1100000000,
+            is_safe_to_delete: true,
+            description: "Cached .crate archives",
+          },
+        ],
       } as unknown as T;
 
     case "scan_applications":
@@ -625,6 +682,179 @@ function getMockDataForCommand<T>(cmd: string, _args?: Record<string, unknown>):
 
     case "open_full_disk_access_settings":
       return undefined as unknown as T;
+
+    case "scan_duplicates":
+      return {
+        total_groups: 1,
+        total_duplicate_files: 1,
+        total_wasted_bytes: 125000000,
+        groups: [
+          {
+            hash: "mock-sha256-a1b2c3",
+            size_bytes: 125000000,
+            wasted_bytes: 125000000,
+            files: [
+              {
+                id: "dup-1",
+                name: "Presentation_Final.pdf",
+                path: "/Users/user/Documents/Presentation_Final.pdf",
+                size_bytes: 125000000,
+                last_modified: Math.floor(Date.now() / 1000) - 86400 * 5,
+                extension: "pdf",
+                file_type: "document",
+              },
+              {
+                id: "dup-2",
+                name: "Presentation_Final (1).pdf",
+                path: "/Users/user/Downloads/Presentation_Final (1).pdf",
+                size_bytes: 125000000,
+                last_modified: Math.floor(Date.now() / 1000) - 86400,
+                extension: "pdf",
+                file_type: "document",
+              },
+            ],
+          },
+        ],
+      } as unknown as T;
+
+    case "scan_privacy_traces":
+      return {
+        total_items: 2,
+        total_bytes: 48500000,
+        categories: {
+          "Google Chrome": {
+            category: "Google Chrome",
+            total_bytes: 32000000,
+            count: 1,
+            items: [],
+          },
+          Safari: {
+            category: "Safari",
+            total_bytes: 16500000,
+            count: 1,
+            items: [],
+          },
+        },
+        items: [
+          {
+            id: "privacy-chrome-history",
+            title: "Chrome Browsing & Download History",
+            category: "Google Chrome",
+            path: "/Users/user/Library/Application Support/Google/Chrome/Default/History",
+            size_bytes: 32000000,
+            is_safe_to_delete: true,
+            description: "SQLite database of visited URLs and downloaded file records",
+          },
+          {
+            id: "privacy-safari-history",
+            title: "Safari Browsing History",
+            category: "Safari",
+            path: "/Users/user/Library/Safari/History.db",
+            size_bytes: 16500000,
+            is_safe_to_delete: true,
+            description: "Safari visited pages and history database",
+          },
+        ],
+      } as unknown as T;
+
+    case "scan_project_artifacts":
+      return [] as unknown as T;
+
+    case "rebuild_quicklook_cache":
+    case "clear_font_caches":
+    case "restart_finder":
+    case "terminate_process":
+      return "Completed successfully" as unknown as T;
+
+    case "reset_app":
+      return 320000000 as unknown as T;
+
+    case "scan_orphaned_leftovers":
+      return {
+        total_items: 2,
+        total_bytes: 540000000,
+        categories: {
+          "Orphaned App Support": {
+            category: "Orphaned App Support",
+            total_bytes: 410000000,
+            count: 1,
+            items: [],
+          },
+          "Orphaned Caches": {
+            category: "Orphaned Caches",
+            total_bytes: 130000000,
+            count: 1,
+            items: [],
+          },
+        },
+        items: [
+          {
+            id: "orphan-old-app",
+            title: "com.oldvendor.LegacyApp",
+            category: "Orphaned App Support",
+            path: "/Users/user/Library/Application Support/com.oldvendor.LegacyApp",
+            size_bytes: 410000000,
+            is_safe_to_delete: true,
+            description: "No matching installed app found for com.oldvendor.LegacyApp",
+          },
+          {
+            id: "orphan-old-cache",
+            title: "com.removed.SampleTool",
+            category: "Orphaned Caches",
+            path: "/Users/user/Library/Caches/com.removed.SampleTool",
+            size_bytes: 130000000,
+            is_safe_to_delete: true,
+            description: "No matching installed app found for com.removed.SampleTool",
+          },
+        ],
+      } as unknown as T;
+
+    case "get_system_monitor":
+      return {
+        memory: {
+          total_bytes: 17179869184,
+          used_bytes: 10737418240,
+          free_bytes: 2147483648,
+          inactive_bytes: 4294967296,
+          percentage_used: 62.5,
+          cpu_usage: 21.4,
+        },
+        swap_total_bytes: 2147483648,
+        swap_used_bytes: 536870912,
+        cpu_brand: "Apple M2 Pro",
+        cpu_cores: 10,
+        load_avg_1m: 1.84,
+        load_avg_5m: 1.62,
+        load_avg_15m: 1.49,
+        uptime_secs: 184320,
+        os_version: "macOS 15.3",
+        host_name: "MacBook-Pro.local",
+        net_rx_bytes_per_sec: 482000,
+        net_tx_bytes_per_sec: 94000,
+        top_processes: [
+          {
+            pid: 1420,
+            name: "Google Chrome Helper",
+            cpu_usage: 14.2,
+            memory_bytes: 1420000000,
+            is_protected: false,
+          },
+          {
+            pid: 902,
+            name: "WindowServer",
+            cpu_usage: 6.1,
+            memory_bytes: 780000000,
+            is_protected: true,
+          },
+          {
+            pid: 2811,
+            name: "Code Helper (Renderer)",
+            cpu_usage: 4.8,
+            memory_bytes: 690000000,
+            is_protected: false,
+          },
+        ],
+      } as unknown as T;
 
     default:
       return {} as T;

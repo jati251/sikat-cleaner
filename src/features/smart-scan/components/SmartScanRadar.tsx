@@ -1,24 +1,43 @@
 import React from "react";
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { useAppStore } from "@/stores/useAppStore";
+import {
+  useDiskStatsQuery,
+  useMemoryStatsQuery,
+} from "@/features/performance/api";
+import { formatBytes } from "@/utils/formatters";
+import {
+  CheckCircle2,
+  Loader2,
+  RotateCw,
+  Sparkles,
+  Trash2,
+  HardDrive,
+  Terminal,
+  Copy,
+  Shield,
+  ChevronRight,
+  AlertTriangle,
+} from "lucide-react";
 
 interface SmartScanRadarProps {
   isScanning: boolean;
   onStartScan: () => void;
   onCleanAll: () => void;
   scanCompleted: boolean;
-  reclaimableBytes: number;
+  selectedCount: number;
   totalFoundCount: number;
   formattedSize: { value: string; unit: string };
   isCleaning: boolean;
 }
 
 const SCAN_STAGES = [
-  "INSPECTING ~/Library/Caches & WebKit...",
-  "SEARCHING Xcode DerivedData & iOS DeviceSupport...",
-  "SCANNING Node Modules, Cargo & Package Registries...",
-  "ANALYZING macOS System Logs & Crash Reports...",
-  "CALCULATING Recoverable Space on Main APFS Volume...",
+  "Inspecting ~/Library/Caches and WebKit stores…",
+  "Searching Xcode DerivedData and iOS DeviceSupport…",
+  "Scanning Node Modules, Cargo and package registries…",
+  "Analyzing macOS system logs and crash reports…",
+  "Calculating recoverable space on Macintosh HD…",
 ];
 
 export const SmartScanRadar: React.FC<SmartScanRadarProps> = ({
@@ -26,11 +45,28 @@ export const SmartScanRadar: React.FC<SmartScanRadarProps> = ({
   onStartScan,
   onCleanAll,
   scanCompleted,
+  selectedCount,
   totalFoundCount,
   formattedSize,
   isCleaning,
 }) => {
   const [stageIdx, setStageIdx] = React.useState(0);
+  const setSection = useAppStore((s) => s.setSection);
+  const { data: diskStats = [] } = useDiskStatsQuery();
+  const { data: memStats } = useMemoryStatsQuery();
+
+  const primaryDisk =
+    diskStats.find((d) => d.mount_point === "/") ?? diskStats[0];
+  const diskFree = primaryDisk
+    ? formatBytes(primaryDisk.available_bytes)
+    : "--";
+  const diskTotal = primaryDisk ? formatBytes(primaryDisk.total_bytes) : "--";
+  const diskUsedPct =
+    primaryDisk && primaryDisk.total_bytes > 0
+      ? (primaryDisk.used_bytes / primaryDisk.total_bytes) * 100
+      : 0;
+  const isDiskLow = diskUsedPct > 85;
+  const memPct = memStats?.percentage_used ?? 0;
 
   React.useEffect(() => {
     if (!isScanning) return;
@@ -40,154 +76,301 @@ export const SmartScanRadar: React.FC<SmartScanRadarProps> = ({
     return () => clearInterval(timer);
   }, [isScanning]);
 
+  const isIdle = !isScanning && !isCleaning && !scanCompleted;
+
   return (
-    <div className="flex flex-col items-center justify-center py-4 px-2 text-center select-none font-['VT323']">
-      {/* Retro CRT Terminal Radar Viewport */}
-      <div className="relative w-full max-w-xl border-2 border-[#2a3b50] bg-[#0e131b] p-7 shadow-[6px_6px_0_#06101a] mb-5 crt-screen overflow-hidden">
-        {/* Phosphor Grid crosshair background */}
+    <div
+      className={`w-full max-w-[780px] mx-auto flex flex-col items-center justify-center px-4 text-center select-none ${
+        isIdle ? "min-h-[calc(100vh-120px)] py-6" : "py-5"
+      }`}
+    >
+      {/* Hero Orb & Status Centerpiece */}
+      <div className="relative h-44 w-44 rounded-full flex items-center justify-center mb-6">
+        {/* Smooth radial-gradient aura (avoids WKWebView blur-3xl tile seam artifact) */}
         <div
-          className="absolute inset-0 pointer-events-none opacity-20"
+          className={`absolute -inset-20 rounded-full transition-opacity duration-500 pointer-events-none ${
+            isCleaning || isScanning || isIdle ? "animate-orb-breathe" : ""
+          }`}
           style={{
-            backgroundImage:
-              "radial-gradient(#2a3b50 1px, transparent 1px), linear-gradient(to right, rgba(42,59,80,0.15) 1px, transparent 1px), linear-gradient(to bottom, rgba(42,59,80,0.15) 1px, transparent 1px)",
-            backgroundSize: "16px 16px, 32px 32px, 32px 32px",
+            background: isCleaning
+              ? "radial-gradient(circle, rgba(244, 63, 94, 0.28) 0%, rgba(244, 63, 94, 0.08) 45%, transparent 70%)"
+              : isScanning
+              ? "radial-gradient(circle, rgba(14, 165, 233, 0.36) 0%, rgba(56, 189, 248, 0.12) 45%, transparent 70%)"
+              : scanCompleted
+              ? "radial-gradient(circle, rgba(52, 211, 153, 0.28) 0%, rgba(16, 185, 129, 0.08) 45%, transparent 70%)"
+              : "radial-gradient(circle, rgba(37, 99, 235, 0.3) 0%, rgba(14, 165, 233, 0.12) 42%, transparent 70%)",
           }}
         />
 
-        {/* Radar Circular rings when scanning */}
+        {/* Subtle outer orbital ring */}
+        <div className="absolute -inset-2 rounded-full border border-sky-200/[0.07] pointer-events-none" />
+
+        {/* Frosted glass disc */}
+        <div className="absolute inset-0 rounded-full border border-sky-200/[0.15] bg-gradient-to-b from-sky-200/[0.09] via-sky-200/[0.03] to-[#060913]/50 shadow-[inset_0_1px_1px_rgba(219,234,254,0.2),0_18px_44px_rgba(2,6,18,0.6)] backdrop-blur-md" />
+
+        {/* Inner recessed well */}
+        <div className="absolute inset-3.5 rounded-full border border-sky-200/[0.08] bg-gradient-to-b from-[#0f172a] to-[#080d18] shadow-[inset_0_4px_16px_rgba(0,0,0,0.7)]" />
+
+        {/* Animated sweep arc when scanning */}
         {isScanning && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <div className="w-56 h-56 rounded-full border border-[#2a3b50]" />
-            <div className="w-40 h-40 rounded-full border border-[#2a3b50]/60 absolute" />
-            <div className="w-24 h-24 rounded-full border border-[#2a3b50]/40 absolute" />
-            {/* Rotating radar sweep arm */}
-            <div className="absolute w-56 h-56 rounded-full animate-radar-sweep pointer-events-none">
-              <div
-                className="w-1/2 h-0.5 bg-gradient-to-r from-transparent to-[#00f0ff] absolute top-1/2 right-1/2 origin-right shadow-[0_0_10px_#00f0ff]"
-              />
-            </div>
+          <div className="absolute inset-0 rounded-full animate-radar-sweep pointer-events-none">
+            <div
+              className="h-full w-full rounded-full"
+              style={{
+                background:
+                  "conic-gradient(from 0deg, transparent 0deg, transparent 250deg, rgba(56, 189, 248, 0.75) 360deg)",
+                WebkitMaskImage:
+                  "radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px))",
+                maskImage:
+                  "radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px))",
+              }}
+            />
           </div>
         )}
 
-        {/* Central Display Content */}
-        <div className="relative z-10 flex flex-col items-center justify-center min-h-[200px]">
+        {/* Center Content */}
+        <div className="relative z-10 flex flex-col items-center justify-center px-4">
           {isCleaning ? (
-            <div className="flex flex-col items-center">
-              <div className="data-state-blocks mb-3">
-                <i />
-                <i />
-                <i />
-              </div>
-              <span className="font-['Press_Start_2P'] text-xs text-[#ff2a6d] uppercase tracking-wider mb-2">
-                CLEANING IN PROGRESS...
+            <>
+              <Loader2 className="h-8 w-8 text-[#38bdf8] animate-mac-spin mb-1.5" />
+              <span className="text-[12px] font-semibold text-white/90">
+                Cleaning…
               </span>
-              <p className="font-['VT323'] text-xl text-[#e2f1f8]">
-                Deleting temporary junk files & caches
-              </p>
-            </div>
+            </>
           ) : isScanning ? (
-            <div className="flex flex-col items-center">
-              <div className="data-state-blocks mb-3">
-                <i />
-                <i />
-                <i />
-              </div>
-              <span className="font-['Press_Start_2P'] text-xs text-[#00f0ff] tracking-wider uppercase mb-2">
-                SCANNING SYSTEM...
+            <>
+              <Loader2 className="h-8 w-8 text-[#38bdf8] animate-mac-spin mb-1.5" />
+              <span className="text-[12px] font-semibold text-white/90">
+                Scanning…
               </span>
-              <p className="font-['VT323'] text-xl text-[#00ff88] max-w-md">
-                {SCAN_STAGES[stageIdx]}
-              </p>
-              <div className="w-64 mt-3">
-                <ProgressBar indeterminate color="cyan" size="sm" />
-              </div>
-            </div>
+            </>
           ) : scanCompleted ? (
-            <div className="flex flex-col items-center">
-              <span className="font-['Press_Start_2P'] text-[10px] text-[#00ff88] uppercase tracking-widest mb-1">
-                ✓ SCAN COMPLETE
-              </span>
-              <div className="flex items-baseline gap-2 font-['VT323'] text-6xl text-[#00f0ff] tracking-tight">
-                <span>{formattedSize.value}</span>
-                <span className="text-3xl text-[#00ff88]">{formattedSize.unit}</span>
+            <>
+              <CheckCircle2 className="h-5 w-5 text-[#30d158] mb-1" />
+              <div className="flex items-baseline gap-1 tabular-nums">
+                <span className="text-[32px] font-semibold text-white tracking-tight leading-none">
+                  {formattedSize.value}
+                </span>
+                <span className="text-[14px] font-medium text-white/60">
+                  {formattedSize.unit}
+                </span>
               </div>
-              <p className="font-['VT323'] text-xl text-[#e2f1f8] mt-1">
-                [{totalFoundCount} items selected]
-              </p>
-            </div>
+              <span className="text-[11px] text-white/45 mt-1 tabular-nums">
+                {selectedCount} of {totalFoundCount} selected
+              </span>
+            </>
           ) : (
-            <div className="flex flex-col items-center">
+            <div className="h-[78px] w-[78px] rounded-[20px] border border-white/[0.16] shadow-[0_10px_28px_rgba(10,132,255,0.28)] overflow-hidden">
               <img
                 src="/icon.png"
                 alt="Sikat Smart Care"
-                className="w-14 h-14 mb-3 [image-rendering:pixelated]"
+                className="w-full h-full object-cover"
               />
-              <span className="font-['Press_Start_2P'] text-xs text-[#00f0ff] tracking-wide mb-1 uppercase">
-                SMART CARE
-              </span>
-              <p className="font-['VT323'] text-lg text-[#88a7be]">
-                App caches, dev artifacts & system logs
-              </p>
             </div>
           )}
         </div>
       </div>
 
-      {/* Main Title & Description */}
-      <h2 className="font-['Press_Start_2P'] text-base sm:text-lg text-[#e2f1f8] uppercase tracking-tight mb-2">
-        {isScanning
-          ? "ANALYZING SYSTEM VOLUMES..."
+      {/* Headline & Description */}
+      <h2 className="text-[24px] font-semibold text-white tracking-[-0.025em] mb-1.5 leading-tight">
+        {isCleaning
+          ? "Cleaning Your Mac…"
+          : isScanning
+          ? "Analyzing System Volumes…"
           : scanCompleted
-          ? "SYSTEM CLEANUP READY"
-          : "DIAGNOSE & PURGE YOUR MAC"}
+          ? "Cleanup Ready"
+          : "Keep Your Mac Fast & Clean"}
       </h2>
-      <p className="font-['VT323'] text-lg text-[#88a7be] max-w-lg mb-6 leading-tight">
-        {isScanning
-          ? "Scanning real macOS system directories, Xcode build outputs, and orphaned caches directly on disk."
+
+      <p className="text-[13px] text-white/50 max-w-[460px] mb-6 leading-relaxed">
+        {isCleaning
+          ? "Safely moving selected caches, build artifacts, and temporary logs to Trash."
+          : isScanning
+          ? SCAN_STAGES[stageIdx]
           : scanCompleted
           ? "Review detected items below. Only safe temporary caches and build artifacts are selected."
-          : "Safely clear gigabytes of hidden caches, Xcode DerivedData, build files, and old logs with zero risk to personal files."}
+          : "One-click scan for hidden app caches, Xcode DerivedData, package artifacts, and system logs—with zero risk to personal files."}
       </p>
 
-      {/* Action Buttons */}
+      {/* Indeterminate progress bar while scanning */}
+      {isScanning && (
+        <div className="w-full max-w-[280px] mb-5">
+          <ProgressBar indeterminate color="gradient" size="xs" />
+        </div>
+      )}
+
+      {/* Primary Action CTA */}
       <div className="flex items-center gap-3">
         {isScanning ? (
-          <div className="px-6 py-3 border-2 border-[#00f0ff] bg-[#0e131b] text-[#00f0ff] font-['Press_Start_2P'] text-[11px] uppercase tracking-wider shadow-[3px_3px_0_#062a38] flex items-center gap-2">
-            <span className="w-2 h-2 bg-[#00f0ff] inline-block animate-ping" />
-            <span>SCANNING IN PROGRESS...</span>
-          </div>
+          <Button variant="secondary" size="lg" disabled className="rounded-full px-6">
+            <Loader2 className="h-3.5 w-3.5 animate-mac-spin" />
+            Scanning Volumes…
+          </Button>
         ) : scanCompleted ? (
           <>
             <Button
-              variant="primary"
-              size="lg"
+              variant="gradient"
+              size="xl"
               onClick={onCleanAll}
+              disabled={selectedCount === 0 || isCleaning}
               isLoading={isCleaning}
-              className="px-8 shadow-[4px_4px_0_#062a38]"
+              className="px-7"
             >
-              CLEAN NOW ({formattedSize.value} {formattedSize.unit})
+              <Trash2 className="h-4 w-4" />
+              Clean Now ({formattedSize.value} {formattedSize.unit})
             </Button>
             <Button
               variant="secondary"
               size="lg"
               onClick={onStartScan}
               disabled={isCleaning}
+              className="rounded-full px-5 h-11"
             >
-              RE-SCAN
+              <RotateCw className="h-3.5 w-3.5" />
+              Rescan
             </Button>
           </>
         ) : (
           <Button
-            variant="primary"
+            variant="gradient"
             size="xl"
             onClick={onStartScan}
             isLoading={isScanning}
-            className="px-10 shadow-[5px_5px_0_#062a38]"
+            className="px-8"
           >
-            START SMART SCAN
+            <Sparkles className="h-4 w-4" />
+            Scan My Mac
           </Button>
         )}
       </div>
+
+      {/* Live Mac Health & Quick Access Bento Grid (shown on idle home screen) */}
+      {isIdle && (
+        <div className="w-full mt-9 pt-7 border-t border-white/[0.06] space-y-3 text-left">
+          <div className="flex items-center justify-between px-0.5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-white/35">
+              Mac Health &amp; Quick Tools
+            </span>
+            <span className="text-[11.5px] text-white/40 tabular-nums">
+              RAM {memPct.toFixed(0)}% · {diskFree} available of {diskTotal}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* Tile 1: Storage Health (Live) */}
+            <button
+              type="button"
+              onClick={() => setSection("space-lens")}
+              className="group mac-card p-3.5 text-left hover:border-white/[0.16] hover:bg-white/[0.05] transition-all cursor-pointer flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className={`h-7 w-7 rounded-[8px] border flex items-center justify-center ${
+                    isDiskLow
+                      ? "bg-[#ff453a]/15 border-[#ff453a]/25 text-[#ff6961]"
+                      : "bg-[#30d158]/15 border-[#30d158]/25 text-[#4cd964]"
+                  }`}
+                >
+                  {isDiskLow ? (
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                  ) : (
+                    <HardDrive className="h-3.5 w-3.5" />
+                  )}
+                </span>
+                <span
+                  className={`text-[10.5px] font-semibold px-1.5 py-0.5 rounded-full ${
+                    isDiskLow
+                      ? "bg-[#ff453a]/15 text-[#ff6961]"
+                      : "bg-[#30d158]/15 text-[#4cd964]"
+                  }`}
+                >
+                  {isDiskLow ? "Low Space" : "Healthy"}
+                </span>
+              </div>
+              <div>
+                <div className="text-[14px] font-semibold text-white/95 tabular-nums leading-tight">
+                  {diskFree} free
+                </div>
+                <div className="text-[11.5px] text-white/45 mt-0.5 flex items-center justify-between">
+                  <span>Inspect Space Lens</span>
+                  <ChevronRight className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+                </div>
+              </div>
+            </button>
+
+            {/* Tile 2: System Junk */}
+            <button
+              type="button"
+              onClick={() => setSection("system-junk")}
+              className="group mac-card p-3.5 text-left hover:border-white/[0.16] hover:bg-white/[0.05] transition-all cursor-pointer flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between">
+                <span className="h-7 w-7 rounded-[8px] bg-[#5ac8fa]/15 border border-[#5ac8fa]/25 text-[#5ac8fa] flex items-center justify-center">
+                  <HardDrive className="h-3.5 w-3.5" />
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 text-white/25 group-hover:text-white/70 transition-colors" />
+              </div>
+              <div>
+                <div className="text-[13px] font-semibold text-white/92 leading-tight">
+                  System Junk
+                </div>
+                <div className="text-[11.5px] text-white/45 mt-0.5">
+                  App caches, logs &amp; Trash
+                </div>
+              </div>
+            </button>
+
+            {/* Tile 3: Dev Artifacts */}
+            <button
+              type="button"
+              onClick={() => setSection("developer-junk")}
+              className="group mac-card p-3.5 text-left hover:border-white/[0.16] hover:bg-white/[0.05] transition-all cursor-pointer flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between">
+                <span className="h-7 w-7 rounded-[8px] bg-[#bf5af2]/15 border border-[#bf5af2]/25 text-[#c77dff] flex items-center justify-center">
+                  <Terminal className="h-3.5 w-3.5" />
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 text-white/25 group-hover:text-white/70 transition-colors" />
+              </div>
+              <div>
+                <div className="text-[13px] font-semibold text-white/92 leading-tight">
+                  Dev Artifacts
+                </div>
+                <div className="text-[11.5px] text-white/45 mt-0.5">
+                  Xcode, Cargo, npm &amp; IDEs
+                </div>
+              </div>
+            </button>
+
+            {/* Tile 4: Duplicates & Privacy */}
+            <button
+              type="button"
+              onClick={() => setSection("duplicates")}
+              className="group mac-card p-3.5 text-left hover:border-white/[0.16] hover:bg-white/[0.05] transition-all cursor-pointer flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-7 w-7 rounded-[8px] bg-[#ff9f0a]/15 border border-[#ff9f0a]/25 text-[#ffb340] flex items-center justify-center">
+                    <Copy className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="h-7 w-7 rounded-[8px] bg-[#30d158]/15 border border-[#30d158]/25 text-[#4cd964] flex items-center justify-center">
+                    <Shield className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+                <ChevronRight className="h-3.5 w-3.5 text-white/25 group-hover:text-white/70 transition-colors" />
+              </div>
+              <div>
+                <div className="text-[13px] font-semibold text-white/92 leading-tight">
+                  Duplicates
+                </div>
+                <div className="text-[11.5px] text-white/45 mt-0.5">
+                  SHA-256 exact file finder
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

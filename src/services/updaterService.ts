@@ -1,4 +1,5 @@
 import { isTauriEnvironment } from "./tauriClient";
+import { APP_VERSION } from "@/config/app";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 
@@ -14,7 +15,7 @@ export interface AppUpdateInfo {
 let activeUpdateInstance: Update | null = null;
 
 export const checkForAppUpdate = async (
-  currentVersion = "0.1.0"
+  currentVersion = APP_VERSION
 ): Promise<AppUpdateInfo> => {
   if (!isTauriEnvironment()) {
     // Browser fallback simulation

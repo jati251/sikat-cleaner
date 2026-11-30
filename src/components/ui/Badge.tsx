@@ -12,18 +12,18 @@ export const Badge: React.FC<BadgeProps> = ({
   ...props
 }) => {
   const variantStyles = {
-    purple: "bg-[#00f0ff]/10 text-[#38f5ff] border-[#00f0ff]/50",
-    cyan: "bg-[#00f0ff]/15 text-[#00f0ff] border-[#00f0ff]",
-    emerald: "bg-[#00ff88]/15 text-[#00ff88] border-[#00ff88]",
-    amber: "bg-[#ffb703]/15 text-[#ffb703] border-[#ffb703]",
-    rose: "bg-[#ff2a6d]/15 text-[#ff2a6d] border-[#ff2a6d]",
-    neutral: "bg-[#0e131b] text-[#88a7be] border-[#2a3b50]",
+    purple: "bg-violet-400/15 text-violet-300 border-violet-300/25",
+    cyan: "bg-sky-400/15 text-sky-300 border-sky-300/25",
+    emerald: "bg-emerald-400/15 text-emerald-300 border-emerald-300/25",
+    amber: "bg-amber-400/15 text-amber-300 border-amber-300/25",
+    rose: "bg-rose-400/15 text-rose-300 border-rose-300/25",
+    neutral: "bg-sky-200/[0.07] text-slate-300 border-sky-200/[0.1]",
   };
 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-none text-[9px] font-['Press_Start_2P'] uppercase border tracking-tight",
+        "inline-flex items-center gap-1 px-1.5 py-[1px] rounded-[5px] text-[11px] font-medium border leading-tight",
         variantStyles[variant],
         className
       )}

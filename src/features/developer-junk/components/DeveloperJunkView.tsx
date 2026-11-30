@@ -1,214 +1,312 @@
 import React from "react";
-import { useDeveloperJunkQuery, useScanNodeModulesMutation } from "../api";
+import { useDeveloperJunkQuery, useScanProjectArtifactsMutation } from "../api";
 import { useCleanMutation } from "@/features/smart-scan/api";
 import { useAppStore } from "@/stores/useAppStore";
 import { useItemSelection } from "@/hooks/useItemSelection";
 import { ViewHeader } from "@/components/ui/ViewHeader";
-import { CategoryTabs, TabOption } from "@/components/ui/CategoryTabs";
+import { CategoryTabs } from "@/components/ui/CategoryTabs";
 import { CleanItemList } from "@/components/ui/CleanItemList";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { TopProgressBar } from "@/components/ui/TopProgressBar";
 import { OperationProgressModal } from "@/components/ui/OperationProgressModal";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { Button } from "@/components/ui/Button";
-import { formatBytes } from "@/utils/formatters";
-import { Terminal, RefreshCw, Trash2, Hammer, Search } from "lucide-react";
+import { buildCategoryTabs, formatBytes } from "@/utils/formatters";
+import { Terminal, RefreshCw, Trash2, FolderSearch, Search } from "lucide-react";
 import { CleanItem } from "@/types";
 
+const ARTIFACT_OPTIONS = [
+  { id: "node_modules", label: "node_modules" },
+  { id: "target", label: "Rust target" },
+  { id: ".next", label: ".next" },
+  { id: ".venv", label: "Python .venv" },
+  { id: "dist", label: "dist" },
+] as const;
+
 export const DeveloperJunkView: React.FC = () => {
-  const { data: summary, isLoading, refetch, isRefetching } = useDeveloperJunkQuery();
+  const {
+    data: summary,
+    isLoading,
+    refetch,
+    isRefetching,
+  } = useDeveloperJunkQuery();
   const cleanMutation = useCleanMutation();
-  const scanNodeMutation = useScanNodeModulesMutation();
-  const { setLastReclaimed } = useAppStore();
+  const scanArtifactsMutation = useScanProjectArtifactsMutation();
+  const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
 
   const [activeCategory, setActiveCategory] = React.useState<string>("all");
   const [projectDirInput, setProjectDirInput] = React.useState<string>("");
+  const [selectedArtifacts, setSelectedArtifacts] = React.useState<string[]>([
+    "node_modules",
+    "target",
+    ".next",
+  ]);
   const [extraNodeItems, setExtraNodeItems] = React.useState<CleanItem[]>([]);
+  const [statusMessage, setStatusMessage] = React.useState<{
+    text: string;
+    variant: "danger" | "warn";
+  } | null>(null);
 
   const defaultItems = React.useMemo(() => summary?.items ?? [], [summary]);
-  const allItems = React.useMemo(() => {
-    return [...defaultItems, ...extraNodeItems];
-  }, [defaultItems, extraNodeItems]);
+  const allItems = React.useMemo(
+    () => [...defaultItems, ...extraNodeItems],
+    [defaultItems, extraNodeItems]
+  );
 
   const filteredItems = React.useMemo(() => {
     if (activeCategory === "all") return allItems;
     return allItems.filter((i) => i.category === activeCategory);
   }, [allItems, activeCategory]);
 
+  const filteredTotalBytes = React.useMemo(
+    () => filteredItems.reduce((acc, i) => acc + i.size_bytes, 0),
+    [filteredItems]
+  );
+
   const {
     selectedIds,
+    selectedSet,
     toggleItem,
     selectAll,
     clearAll,
+    selectedCount,
     totalSelectedBytes,
-    setSelectedIds,
   } = useItemSelection<CleanItem>({
     items: filteredItems,
     getItemId: (i) => i.id,
     getItemBytes: (i) => i.size_bytes,
   });
 
-  const categories = React.useMemo<TabOption[]>(() => {
-    const counts: Record<string, number> = {};
-    allItems.forEach((i) => {
-      counts[i.category] = (counts[i.category] || 0) + 1;
-    });
+  const categories = React.useMemo(
+    () => buildCategoryTabs(allItems),
+    [allItems]
+  );
 
-    const categoryList: TabOption[] = [
-      { id: "all", label: "ALL", count: allItems.length },
-    ];
-    Object.entries(counts).forEach(([cat, count]) => {
-      categoryList.push({ id: cat, label: cat.toUpperCase(), count });
-    });
-    return categoryList;
-  }, [allItems]);
+  const toggleArtifactType = (id: string) => {
+    setSelectedArtifacts((prev) =>
+      prev.includes(id)
+        ? prev.length > 1
+          ? prev.filter((x) => x !== id)
+          : prev
+        : [...prev, id]
+    );
+  };
 
-  const handleScanNodeModules = async () => {
-    if (!projectDirInput.trim()) return;
+  const handleScanProjectArtifacts = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const target = projectDirInput.trim();
+    if (!target) return;
+    setStatusMessage(null);
     try {
-      const results = await scanNodeMutation.mutateAsync(projectDirInput.trim());
+      const results = await scanArtifactsMutation.mutateAsync({
+        rootPath: target,
+        artifactNames: selectedArtifacts,
+      });
       setExtraNodeItems(results);
-    } catch (e) {
-      console.error("Node modules scan failed:", e);
+      if (results.length === 0) {
+        setStatusMessage({
+          text: `No matching build artifacts (> 1 MB) found under "${target}".`,
+          variant: "warn",
+        });
+      }
+    } catch (err) {
+      setStatusMessage({
+        text: `Project artifacts scan failed: ${String(err)}`,
+        variant: "danger",
+      });
     }
   };
 
   const handleCleanSelected = async () => {
-    const selectedPaths = allItems
-      .filter((i) => selectedIds.includes(i.id))
+    const selectedPaths = filteredItems
+      .filter((i) => selectedSet.has(i.id))
       .map((i) => i.path);
 
     if (selectedPaths.length === 0) return;
+    setStatusMessage(null);
 
     try {
       const res = await cleanMutation.mutateAsync({
         paths: selectedPaths,
         useTrash: true,
       });
-      setSelectedIds([]);
-      setLastReclaimed(res.reclaimed_bytes);
-      refetch();
-    } catch (e) {
-      console.error("Cleanup error:", e);
+
+      const failedPaths = new Set(
+        res.failed_items.map((entry) => entry.split(":")[0]?.trim())
+      );
+      const deletedPathSet = new Set(
+        selectedPaths.filter((p) => !failedPaths.has(p))
+      );
+      setExtraNodeItems((prev) =>
+        prev.filter((item) => !deletedPathSet.has(item.path))
+      );
+
+      clearAll();
+      if (res.reclaimed_bytes > 0) {
+        setLastReclaimed(res.reclaimed_bytes);
+      }
+      if (res.failed_items.length > 0) {
+        setStatusMessage({
+          text: `Cleaned with ${res.failed_items.length} skipped item(s): ${res.failed_items[0]}`,
+          variant: "warn",
+        });
+      }
+    } catch (err) {
+      setStatusMessage({
+        text: `Cleanup error: ${String(err)}`,
+        variant: "danger",
+      });
     }
   };
 
   return (
-    <div className="h-full flex flex-col p-5 space-y-4 overflow-hidden relative font-['VT323']">
-      {/* Background Fetch / Node Scan Progress Bar */}
-      <TopProgressBar
-        isLoading={isRefetching || scanNodeMutation.isPending}
-      />
+    <div className="h-full flex flex-col px-5 py-4 space-y-3.5 overflow-hidden relative">
+      <TopProgressBar isLoading={isRefetching || scanArtifactsMutation.isPending} />
 
-      {/* Real Cleaning Progress Modal */}
       <OperationProgressModal
         isOpen={cleanMutation.isPending}
-        title="CLEANING DEVELOPER JUNK"
-        stage="Cleaning Xcode build artifacts, DerivedData, and package caches..."
+        title="Cleaning Developer Artifacts"
+        stage="Removing Xcode build outputs, DerivedData, and package caches…"
         indeterminate={true}
-        subdetail={`Target: ${selectedIds.length} items (${formatBytes(totalSelectedBytes)})`}
+        subdetail={`${selectedCount} items (${formatBytes(totalSelectedBytes)})`}
       />
 
-      {/* Header */}
       <ViewHeader
         icon={Terminal}
-        iconColor="text-[#00f0ff]"
-        iconBg="bg-[#0e131b] border-[#2a3b50]"
-        title="DEVELOPER ARTIFACTS"
-        description="Clean Xcode DerivedData, iOS simulators, package manager caches, and local node_modules."
+        iconColor="text-[#bf5af2]"
+        iconBg="bg-[#bf5af2]/12 border-[#bf5af2]/20"
+        title="Developer Artifacts"
+        description="Clean Xcode DerivedData, iOS simulators, package caches, and local node_modules."
         actions={
-          <div className="flex items-center gap-2.5">
+          <>
             <Button
               variant="secondary"
               size="sm"
               onClick={() => refetch()}
               isLoading={isLoading || isRefetching}
             >
-              <RefreshCw className="h-3 w-3 mr-1" />
-              RE-SCAN
+              <RefreshCw className="h-3.5 w-3.5" />
+              Rescan
             </Button>
 
             <Button
               variant="primary"
-              size="md"
+              size="sm"
               onClick={handleCleanSelected}
-              disabled={selectedIds.length === 0 || cleanMutation.isPending}
+              disabled={selectedCount === 0 || cleanMutation.isPending}
               isLoading={cleanMutation.isPending}
-              className="shadow-[3px_3px_0_#062a38]"
             >
-              <Trash2 className="h-3.5 w-3.5 mr-1" />
-              PURGE ({formatBytes(totalSelectedBytes)})
+              <Trash2 className="h-3.5 w-3.5" />
+              Clean ({formatBytes(totalSelectedBytes)})
             </Button>
-          </div>
+          </>
         }
       />
 
-      {/* Node Modules Deep Scan Box */}
-      <div className="p-3 border-2 border-[#2a3b50] bg-[#182230] shadow-[3px_3px_0_#06101a] flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
-        <div className="flex items-center gap-2.5">
-          <div className="p-1.5 border border-[#00f0ff] bg-[#0e131b] text-[#00f0ff]">
-            <Hammer className="h-4 w-4" />
-          </div>
-          <div>
-            <h4 className="font-['Press_Start_2P'] text-[9px] text-[#00f0ff] uppercase">
-              SCAN NODE_MODULES IN REPOSITORIES
-            </h4>
-            <p className="text-base text-[#e2f1f8]">
-              Enter absolute project path (e.g. /Users/jatisuryo/CODE or ~/Projects)
-            </p>
-          </div>
-        </div>
+      {statusMessage && (
+        <ErrorBanner
+          message={statusMessage.text}
+          variant={statusMessage.variant}
+          onDismiss={() => setStatusMessage(null)}
+        />
+      )}
 
-        <div className="flex items-center gap-2 flex-1 max-w-md">
-          <input
-            type="text"
-            placeholder="/Users/jatisuryo/CODE"
-            value={projectDirInput}
-            onChange={(e) => setProjectDirInput(e.target.value)}
-            className="flex-1 bg-[#0e131b] border-2 border-[#2a3b50] px-3 py-1.5 text-lg text-[#e2f1f8] placeholder-[#506882] focus:outline-none focus:border-[#00f0ff]"
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleScanNodeModules}
-            isLoading={scanNodeMutation.isPending}
-            disabled={!projectDirInput.trim()}
-          >
-            <Search className="h-3 w-3 mr-1" />
-            SCAN
-          </Button>
-        </div>
-
-        {scanNodeMutation.isPending && (
-          <div className="w-full mt-1 pt-2 border-t border-[#2a3b50]">
-            <div className="flex items-center justify-between text-base text-[#00f0ff] mb-1">
-              <span>TRAVERSING DIRECTORY FOR NODE_MODULES...</span>
-              <span>IN PROGRESS</span>
+      {/* Compact Project Artifacts Scanner Toolbar Card */}
+      <div className="mac-card px-3.5 py-2.5 flex flex-col gap-2.5 flex-shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="h-7 w-7 rounded-[7px] bg-[#bf5af2]/12 border border-[#bf5af2]/20 text-[#bf5af2] flex items-center justify-center flex-shrink-0">
+              <FolderSearch className="h-3.5 w-3.5" />
             </div>
-            <ProgressBar indeterminate color="cyan" size="xs" />
+            <div className="min-w-0">
+              <h4 className="text-[12.5px] font-medium text-white/90 leading-tight">
+                Scan Project Build Artifacts
+              </h4>
+              <p className="text-[11.5px] text-white/45 truncate">
+                Enter a workspace root path such as ~/Projects or ~/Code
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleScanProjectArtifacts}
+            className="flex items-center gap-2 flex-1 max-w-sm"
+          >
+            <div className="relative flex-1">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/35 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="~/Projects"
+                value={projectDirInput}
+                onChange={(e) => setProjectDirInput(e.target.value)}
+                className="w-full h-7 bg-black/25 border border-white/[0.1] rounded-[7px] pl-8 pr-2.5 text-[12px] font-mono text-white/90 placeholder-white/30 focus:outline-none focus:border-[#0a84ff]"
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              isLoading={scanArtifactsMutation.isPending}
+              disabled={!projectDirInput.trim()}
+            >
+              Scan
+            </Button>
+          </form>
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-white/[0.06]">
+          <span className="text-[11px] text-white/40 mr-1">Targets:</span>
+          {ARTIFACT_OPTIONS.map((opt) => {
+            const active = selectedArtifacts.includes(opt.id);
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => toggleArtifactType(opt.id)}
+                className={`px-2 py-0.5 rounded-[6px] text-[11px] font-mono border cursor-pointer transition-colors ${
+                  active
+                    ? "bg-[#bf5af2]/18 border-[#bf5af2]/45 text-[#d896ff]"
+                    : "bg-white/[0.03] border-white/[0.08] text-white/50 hover:text-white/80"
+                }`}
+              >
+                {active ? "✓ " : ""}
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {scanArtifactsMutation.isPending && (
+          <div className="w-full pt-2 border-t border-white/[0.07]">
+            <div className="flex items-center justify-between text-[11.5px] text-white/60 mb-1.5">
+              <span>Traversing directory for project build artifacts…</span>
+              <span>Scanning</span>
+            </div>
+            <ProgressBar indeterminate color="purple" size="xs" />
           </div>
         )}
       </div>
 
-      {/* Category Tabs */}
-      <CategoryTabs
-        tabs={categories}
-        activeTab={activeCategory}
-        onChange={setActiveCategory}
-      />
+      <div className="flex items-center justify-between flex-shrink-0">
+        <CategoryTabs
+          tabs={categories}
+          activeTab={activeCategory}
+          onChange={setActiveCategory}
+        />
+      </div>
 
-      {/* Main List */}
-      <div className="flex-1 overflow-y-auto pr-1">
+      <div className="flex-1 overflow-y-auto mac-scroll pb-2">
         {isLoading || isRefetching ? (
           <LoadingState
-            title="SCANNING DEV ENVIRONMENTS"
-            label="Inspecting Xcode DerivedData, Cargo & package registries..."
+            title="Scanning Developer Environments"
+            label="Inspecting Xcode DerivedData, Cargo, and package registries…"
             stages={[
-              "Inspecting Xcode DerivedData, Archives & ModuleCache...",
-              "Analyzing iOS & watchOS DeviceSupport symbols...",
-              "Scanning Homebrew bottle download caches...",
-              "Checking NPM, Yarn, Pnpm & Cargo package registries...",
-              "Calculating developer reclaimed storage...",
+              "Inspecting Xcode DerivedData, Archives & ModuleCache…",
+              "Analyzing iOS & watchOS DeviceSupport symbols…",
+              "Scanning Homebrew download caches…",
+              "Checking NPM, Yarn, Pnpm, Bun & Cargo registries…",
+              "Calculating recoverable developer storage…",
             ]}
           />
         ) : (
@@ -218,10 +316,10 @@ export const DeveloperJunkView: React.FC = () => {
             onToggleItem={toggleItem}
             onSelectAll={selectAll}
             onClearAll={clearAll}
-            totalBytes={summary?.total_bytes}
-            badgeVariant="cyan"
-            emptyTitle="DEV CACHES CLEAN"
-            emptyDescription="No Xcode or package manager caches currently weighing down your Mac."
+            totalBytes={filteredTotalBytes}
+            badgeVariant="purple"
+            emptyTitle="Dev Caches Clean"
+            emptyDescription="No Xcode or package manager caches are currently taking up space."
           />
         )}
       </div>

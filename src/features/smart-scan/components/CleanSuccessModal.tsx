@@ -22,10 +22,10 @@ export const CleanSuccessModal: React.FC<CleanSuccessModalProps> = ({
     if (isOpen) {
       try {
         confetti({
-          particleCount: 80,
-          spread: 70,
+          particleCount: 65,
+          spread: 60,
           origin: { y: 0.6 },
-          colors: ["#00f0ff", "#00ff88", "#ffb703", "#ff2a6d", "#38f5ff"],
+          colors: ["#0a84ff", "#30d158", "#5ac8fa", "#bf5af2", "#ffffff"],
         });
       } catch {
         // Safe in non-canvas env
@@ -34,42 +34,39 @@ export const CleanSuccessModal: React.FC<CleanSuccessModalProps> = ({
   }, [isOpen]);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="PURGE SUCCESSFUL">
-      <div className="flex flex-col items-center text-center py-2 select-none font-['VT323']">
-        <div className="p-3 border-2 border-[#00ff88] bg-[#0e131b] text-[#00ff88] shadow-[3px_3px_0_#062a38] mb-3">
-          <CheckCircle2 className="h-10 w-10" />
+    <Modal isOpen={isOpen} onClose={onClose} title="Cleanup Complete">
+      <div className="flex flex-col items-center text-center py-2 select-none">
+        <div className="h-12 w-12 rounded-[14px] bg-[#30d158]/15 border border-[#30d158]/25 text-[#30d158] flex items-center justify-center mb-3">
+          <CheckCircle2 className="h-6 w-6" />
         </div>
 
-        <span className="font-['Press_Start_2P'] text-[9px] uppercase tracking-wider text-[#00ff88] mb-1">
-          STORAGE SPACE RECLAIMED
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#30d158] mb-1">
+          Storage Reclaimed
         </span>
 
         {/* Big Reclaimed Metric */}
-        <div className="flex items-baseline justify-center gap-1.5 text-white my-1">
-          <span className="text-6xl font-bold text-[#00f0ff] tracking-tight">
+        <div className="flex items-baseline justify-center gap-1.5 my-1 tabular-nums">
+          <span className="text-[42px] font-semibold text-white tracking-tight leading-none">
             {parts.value}
           </span>
-          <span className="text-3xl font-bold text-[#00ff88]">{parts.unit}</span>
+          <span className="text-[18px] font-medium text-white/60">
+            {parts.unit}
+          </span>
         </div>
 
-        <p className="text-lg text-[#e2f1f8] max-w-sm mt-1 mb-5">
-          Temporary caches, orphaned build artifacts, and system logs were vaporized. Your disk space has been recovered!
+        <p className="text-[12.5px] text-white/55 max-w-xs mt-2 mb-5 leading-relaxed">
+          Selected caches, build artifacts, and temporary logs have been safely
+          cleared from your Mac.
         </p>
 
-        <div className="w-full flex items-center justify-center">
-          <Button
-            variant="primary"
-            size="lg"
-            onClick={onClose}
-            className="w-full max-w-xs shadow-[4px_4px_0_#062a38]"
-          >
-            DONE & CLOSE
-          </Button>
-        </div>
-
-        <div className="mt-4 flex items-center gap-1.5 text-sm text-[#506882]">
-          <span>SIKAT CLEANER</span>
-        </div>
+        <Button
+          variant="primary"
+          size="lg"
+          onClick={onClose}
+          className="w-full max-w-[200px]"
+        >
+          Done
+        </Button>
       </div>
     </Modal>
   );

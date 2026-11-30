@@ -5,10 +5,13 @@ import {
   useRemoveStartupItemMutation,
 } from "../api";
 import { StartupSortOption } from "../types";
+import { StartupItem } from "@/types";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { CategoryTabs } from "@/components/ui/CategoryTabs";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorBanner } from "@/components/ui/ErrorBanner";
+import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { TopProgressBar } from "@/components/ui/TopProgressBar";
@@ -18,23 +21,33 @@ import {
   Rocket,
   RefreshCw,
   Trash2,
-  ExternalLink,
+  FolderOpen,
   ArrowUpDown,
 } from "lucide-react";
 
 export const StartupItemsView: React.FC = () => {
-  const { data: items = [], isLoading, refetch, isRefetching } = useStartupItemsQuery();
+  const {
+    data: items = [],
+    isLoading,
+    refetch,
+    isRefetching,
+  } = useStartupItemsQuery();
   const toggleMutation = useToggleStartupItemMutation();
   const removeMutation = useRemoveStartupItemMutation();
 
   const [filterScope, setFilterScope] = React.useState<string>("all");
   const [sortBy, setSortBy] = React.useState<StartupSortOption>("name_asc");
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [itemToRemove, setItemToRemove] = React.useState<StartupItem | null>(
+    null
+  );
 
   const filteredAndSortedItems = React.useMemo(() => {
     let result = items;
     if (filterScope !== "all") {
-      result = result.filter((i) => i.scope.toLowerCase() === filterScope.toLowerCase());
+      result = result.filter(
+        (i) => i.scope.toLowerCase() === filterScope.toLowerCase()
+      );
     }
 
     return [...result].sort((a, b) => {
@@ -55,53 +68,61 @@ export const StartupItemsView: React.FC = () => {
     });
   }, [items, filterScope, sortBy]);
 
-  const tabs = React.useMemo(
-    () => [
-      { id: "all", label: "ALL", count: items.length },
-      { id: "user", label: "USER AGENTS" },
-      { id: "system", label: "SYSTEM DAEMONS" },
-    ],
-    [items.length]
-  );
+  const tabs = React.useMemo(() => {
+    let userCount = 0;
+    let systemCount = 0;
+    for (const item of items) {
+      if (item.scope === "User") userCount++;
+      else systemCount++;
+    }
+    return [
+      { id: "all", label: "All", count: items.length },
+      { id: "user", label: "User Agents", count: userCount },
+      { id: "system", label: "System Daemons", count: systemCount },
+    ];
+  }, [items]);
 
   const handleToggle = async (path: string, currentEnabled: boolean) => {
     setErrorMessage(null);
     try {
       await toggleMutation.mutateAsync({ path, enable: !currentEnabled });
     } catch (e) {
-      console.error("Toggle startup item failed:", e);
+      const detail = String(e);
       setErrorMessage(
-        "Operation failed: System daemons in /Library require root administrator permissions to modify."
+        `Toggle failed (${detail}). System daemons in /Library require administrator permissions.`
       );
     }
   };
 
-  const handleRemove = async (path: string) => {
+  const handleConfirmRemove = async () => {
+    if (!itemToRemove) return;
     setErrorMessage(null);
     try {
-      await removeMutation.mutateAsync(path);
+      await removeMutation.mutateAsync(itemToRemove.path);
+      setItemToRemove(null);
     } catch (e) {
-      console.error("Remove startup item failed:", e);
+      const detail = String(e);
+      setItemToRemove(null);
       setErrorMessage(
-        "Operation failed: System daemons in /Library require root administrator permissions to remove."
+        `Remove failed (${detail}). System daemons in /Library require administrator permissions.`
       );
     }
   };
 
   return (
-    <div className="h-full flex flex-col p-4 sm:p-5 space-y-4 overflow-hidden relative font-['VT323']">
-      {/* Background Fetch / Toggle / Remove Progress Bar */}
+    <div className="h-full flex flex-col px-5 py-4 space-y-3.5 overflow-hidden relative">
       <TopProgressBar
-        isLoading={isRefetching || toggleMutation.isPending || removeMutation.isPending}
+        isLoading={
+          isRefetching || toggleMutation.isPending || removeMutation.isPending
+        }
       />
 
-      {/* Header */}
       <ViewHeader
         icon={Rocket}
-        iconColor="text-[#00f0ff]"
-        iconBg="bg-[#0e131b] border-[#2a3b50]"
-        title="STARTUP & LAUNCH AGENTS"
-        description="Inspect and toggle background launch services and daemons that trigger when macOS boots."
+        iconColor="text-[#64d2ff]"
+        iconBg="bg-[#64d2ff]/12 border-[#64d2ff]/20"
+        title="Startup & Launch Agents"
+        description="Manage background launch services and daemons that run when macOS starts."
         actions={
           <Button
             variant="secondary"
@@ -109,144 +130,220 @@ export const StartupItemsView: React.FC = () => {
             onClick={() => refetch()}
             isLoading={isLoading || isRefetching}
           >
-            <RefreshCw className="h-3 w-3 mr-1" />
-            RE-SCAN
+            <RefreshCw className="h-3.5 w-3.5" />
+            Rescan
           </Button>
         }
       />
 
-      {/* Scope Filter Tabs & Sort Controls */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 flex-shrink-0">
+      {/* Scope Filter & Sort Bar */}
+      <div className="flex items-center justify-between gap-3 flex-shrink-0 flex-wrap">
         <CategoryTabs
           tabs={tabs}
           activeTab={filterScope}
           onChange={setFilterScope}
         />
 
-        <div className="flex items-center gap-2 bg-[#0e131b] border-2 border-[#2a3b50] px-2.5 py-1 text-base text-[#e2f1f8] self-start sm:self-auto flex-shrink-0">
-          <ArrowUpDown className="h-3.5 w-3.5 text-[#00f0ff]" />
-          <span className="text-xs text-[#506882] font-['Press_Start_2P'] uppercase">SORT:</span>
+        <div className="flex items-center gap-1.5 h-7 bg-white/[0.05] border border-white/[0.08] rounded-[7px] px-2.5 flex-shrink-0">
+          <ArrowUpDown className="h-3 w-3 text-white/45" />
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as StartupSortOption)}
-            className="bg-transparent text-[#00f0ff] text-base focus:outline-none cursor-pointer"
+            aria-label="Sort startup items"
+            className="bg-transparent text-white/80 text-[12px] focus:outline-none cursor-pointer"
           >
-            <option value="name_asc" className="bg-[#0e131b] text-[#e2f1f8]">NAME (A-Z)</option>
-            <option value="name_desc" className="bg-[#0e131b] text-[#e2f1f8]">NAME (Z-A)</option>
-            <option value="status_active" className="bg-[#0e131b] text-[#e2f1f8]">ACTIVE FIRST</option>
-            <option value="status_disabled" className="bg-[#0e131b] text-[#e2f1f8]">DISABLED FIRST</option>
-            <option value="scope_user" className="bg-[#0e131b] text-[#e2f1f8]">USER AGENTS FIRST</option>
+            <option value="name_asc" className="bg-[#23262b] text-white">
+              Name: A–Z
+            </option>
+            <option value="name_desc" className="bg-[#23262b] text-white">
+              Name: Z–A
+            </option>
+            <option value="status_active" className="bg-[#23262b] text-white">
+              Enabled First
+            </option>
+            <option value="status_disabled" className="bg-[#23262b] text-white">
+              Disabled First
+            </option>
+            <option value="scope_user" className="bg-[#23262b] text-white">
+              User Agents First
+            </option>
           </select>
         </div>
       </div>
 
-      {/* Error Feedback Banner */}
       {errorMessage && (
-        <div className="flex items-center justify-between p-2.5 border-2 border-[#ff2a6d] bg-[#0e131b] text-[#ff2a6d] text-base flex-shrink-0">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setErrorMessage(null)}
-            className="text-xs font-['Press_Start_2P'] uppercase text-[#506882] hover:text-[#ff2a6d] cursor-pointer ml-3"
-          >
-            [DISMISS]
-          </button>
-        </div>
+        <ErrorBanner
+          message={errorMessage}
+          onDismiss={() => setErrorMessage(null)}
+        />
       )}
 
-      {/* Main List */}
-      <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+      {/* Grouped Startup List */}
+      <div className="flex-1 overflow-y-auto mac-scroll pb-2">
         {isLoading || isRefetching ? (
           <LoadingState
-            title="SCANNING LAUNCH AGENTS"
-            label="Inspecting ~/Library/LaunchAgents & /Library/LaunchDaemons..."
+            title="Scanning Launch Agents"
+            label="Inspecting ~/Library/LaunchAgents & /Library/LaunchDaemons…"
             stages={[
-              "Reading user LaunchAgents in ~/Library/LaunchAgents...",
-              "Scanning system LaunchDaemons in /Library/LaunchDaemons...",
-              "Verifying plist launch triggers and RunAtLoad keys...",
-              "Evaluating background startup impact...",
+              "Reading user LaunchAgents in ~/Library/LaunchAgents…",
+              "Scanning system LaunchDaemons in /Library/LaunchDaemons…",
+              "Verifying plist launch triggers and RunAtLoad keys…",
+              "Evaluating background startup impact…",
             ]}
           />
         ) : filteredAndSortedItems.length === 0 ? (
           <EmptyState
-            title="NO STARTUP DAEMONS"
-            description="Your Mac boots without non-system launch agents."
+            title="No Startup Agents Found"
+            description="Your Mac boots without non-system launch agents in this scope."
           />
         ) : (
-          filteredAndSortedItems.map((item) => (
-            <div
-              key={item.id}
-              className="flex flex-col sm:flex-row sm:items-center justify-between p-3 border-2 border-[#2a3b50] bg-[#182230] hover:border-[#506882] shadow-[2px_2px_0_#06101a] transition-all gap-3"
-            >
-              <div className="flex items-center gap-3 min-w-0 pr-0 sm:pr-4 flex-1">
-                <div className="p-2 border border-[#2a3b50] bg-[#0e131b] text-[#00f0ff] flex-shrink-0">
-                  <Rocket className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-lg text-[#e2f1f8] truncate">
-                      {item.name}
-                    </span>
-                    <Badge variant={item.scope === "User" ? "cyan" : "amber"}>
-                      {item.scope}
-                    </Badge>
-                    <Badge variant={item.is_enabled ? "emerald" : "neutral"}>
-                      {item.is_enabled ? "ACTIVE" : "DISABLED"}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-[#506882] truncate font-mono">
-                    {item.label}
-                  </p>
-                  <p className="text-[10px] text-[#506882] truncate font-mono">
-                    {item.path}
-                  </p>
-                </div>
-              </div>
+          <div className="mac-group divide-y divide-white/[0.06]">
+            {filteredAndSortedItems.map((item) => {
+              const isToggling =
+                toggleMutation.isPending &&
+                toggleMutation.variables?.path === item.path;
 
-              <div className="flex items-center justify-between sm:justify-end gap-2.5 flex-shrink-0 border-t sm:border-t-0 border-[#2a3b50]/60 pt-2 sm:pt-0">
-                <Button
-                  variant={item.is_enabled ? "secondary" : "primary"}
-                  size="sm"
-                  onClick={() => handleToggle(item.path, item.is_enabled)}
-                  isLoading={
-                    toggleMutation.isPending &&
-                    toggleMutation.variables?.path === item.path
-                  }
+              return (
+                <div
+                  key={item.id}
+                  className="group flex items-center justify-between px-3.5 py-2.5 hover:bg-white/[0.035] transition-colors gap-3"
                 >
-                  {item.is_enabled ? "DISABLE" : "ENABLE"}
-                </Button>
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="h-8 w-8 rounded-[8px] bg-white/[0.06] border border-white/[0.08] text-[#64d2ff] flex items-center justify-center flex-shrink-0">
+                      <Rocket className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[13px] font-medium text-white/92 truncate">
+                          {item.name}
+                        </span>
+                        <Badge
+                          variant={item.scope === "User" ? "cyan" : "amber"}
+                        >
+                          {item.scope}
+                        </Badge>
+                        <Badge
+                          variant={item.is_enabled ? "emerald" : "neutral"}
+                        >
+                          {item.is_enabled ? "Enabled" : "Disabled"}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-white/45 truncate font-mono">
+                        {item.label}
+                      </p>
+                      <p className="text-[10.5px] text-white/30 truncate font-mono select-text">
+                        {item.path}
+                      </p>
+                    </div>
+                  </div>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    title="Reveal in Finder"
-                    onClick={() => revealInFinder(item.path)}
-                    className="p-1 border border-[#2a3b50] bg-[#0e131b] text-[#506882] hover:text-[#00f0ff] hover:border-[#00f0ff] cursor-pointer"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2.5 flex-shrink-0">
+                    {/* Native macOS Switch Toggle */}
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={item.is_enabled}
+                      aria-label={`Toggle ${item.name}`}
+                      disabled={isToggling}
+                      onClick={() => handleToggle(item.path, item.is_enabled)}
+                      className={`relative inline-flex h-[20px] w-[36px] items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+                        item.is_enabled
+                          ? "bg-[#30d158]"
+                          : "bg-white/[0.16] hover:bg-white/[0.22]"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-[16px] w-[16px] transform rounded-full bg-white shadow-sm transition-transform ${
+                          item.is_enabled
+                            ? "translate-x-[18px]"
+                            : "translate-x-[2px]"
+                        }`}
+                      />
+                    </button>
 
-                  <button
-                    type="button"
-                    title="Remove Launch Agent"
-                    disabled={
-                      removeMutation.isPending &&
-                      removeMutation.variables === item.path
-                    }
-                    onClick={() => handleRemove(item.path)}
-                    className="p-1 border border-[#2a3b50] bg-[#0e131b] text-[#ff2a6d] hover:border-[#ff2a6d] cursor-pointer disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        title="Reveal in Finder"
+                        aria-label={`Reveal ${item.name} in Finder`}
+                        onClick={() => revealInFinder(item.path)}
+                        className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 hover:bg-white/[0.08] hover:text-white/90 transition-colors cursor-pointer"
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        title="Remove Launch Agent"
+                        aria-label={`Remove ${item.name}`}
+                        disabled={
+                          removeMutation.isPending &&
+                          removeMutation.variables === item.path
+                        }
+                        onClick={() => setItemToRemove(item)}
+                        className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 hover:bg-[#ff453a]/15 hover:text-[#ff453a] transition-colors cursor-pointer disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          ))
+              );
+            })}
+          </div>
         )}
       </div>
+
+      {/* Confirmation Sheet */}
+      {itemToRemove && (
+        <Modal
+          isOpen={Boolean(itemToRemove)}
+          preventClose={removeMutation.isPending}
+          onClose={() => setItemToRemove(null)}
+          title={`Remove ${itemToRemove.name}`}
+        >
+          <div className="space-y-4">
+            <div className="flex items-start gap-2.5 p-3 rounded-[9px] border border-[#ff9f0a]/25 bg-[#ff9f0a]/10 text-[#ffd180] text-[12.5px] leading-snug">
+              <AlertTriangle className="h-4 w-4 text-[#ff9f0a] flex-shrink-0 mt-0.5" />
+              <span>
+                This will move the launch agent plist to macOS Trash. Consider
+                disabling it first if you might need it again.
+              </span>
+            </div>
+
+            <div className="p-3 rounded-[9px] border border-white/[0.08] bg-black/25 space-y-1.5 text-[11.5px] font-mono text-white/75 break-all select-text">
+              <div>
+                <span className="text-white/40">Label: </span>
+                {itemToRemove.label}
+              </div>
+              <div>
+                <span className="text-white/40">Path: </span>
+                {itemToRemove.path}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => setItemToRemove(null)}
+                disabled={removeMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                size="md"
+                onClick={handleConfirmRemove}
+                isLoading={removeMutation.isPending}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Move to Trash
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };

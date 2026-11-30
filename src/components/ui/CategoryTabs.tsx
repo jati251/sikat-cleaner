@@ -10,7 +10,6 @@ export interface CategoryTabsProps {
   tabs: TabOption[];
   activeTab: string;
   onChange: (tabId: string) => void;
-  accentColor?: "purple" | "cyan" | "pink" | "emerald";
   className?: string;
 }
 
@@ -21,24 +20,33 @@ export const CategoryTabs: React.FC<CategoryTabsProps> = ({
   className = "",
 }) => {
   return (
-    <div className={`flex items-center gap-2 overflow-x-auto pb-1 flex-shrink-0 ${className}`}>
+    <div
+      role="tablist"
+      className={`inline-flex items-center gap-0.5 p-[3px] rounded-[8px] bg-[#080c14]/70 border border-sky-200/[0.08] overflow-x-auto max-w-full flex-shrink-0 ${className}`}
+    >
       {tabs.map((tab) => {
         const isActive = activeTab === tab.id;
         return (
           <button
             key={tab.id}
             type="button"
+            role="tab"
+            aria-selected={isActive}
             onClick={() => onChange(tab.id)}
-            className={`px-3 py-1.5 rounded-none text-[9px] font-['Press_Start_2P'] uppercase tracking-wider cursor-pointer border-2 transition-all flex items-center gap-2 ${
+            className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium cursor-pointer transition-all flex items-center gap-1.5 whitespace-nowrap select-none ${
               isActive
-                ? "bg-[#00f0ff] text-[#0e131b] border-[#00f0ff] shadow-[2px_2px_0_#062a38] font-bold"
-                : "bg-[#182230] text-[#e2f1f8] border-[#2a3b50] hover:border-[#00f0ff] hover:text-[#00f0ff]"
+                ? "bg-sky-400/[0.16] text-sky-50 border border-sky-300/[0.2] shadow-[0_1px_3px_rgba(2,6,18,0.4)]"
+                : "text-slate-400 border border-transparent hover:text-slate-100 hover:bg-sky-200/[0.05]"
             }`}
           >
             <span>{tab.label}</span>
             {typeof tab.count === "number" && (
-              <span className={`text-[10px] font-['VT323'] ${isActive ? "text-[#0e131b]" : "text-[#506882]"}`}>
-                [{tab.count}]
+              <span
+                className={`text-[11px] tabular-nums ${
+                  isActive ? "text-white/75" : "text-white/35"
+                }`}
+              >
+                {tab.count}
               </span>
             )}
           </button>

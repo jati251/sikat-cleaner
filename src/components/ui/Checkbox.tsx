@@ -31,15 +31,15 @@ export const Checkbox: React.FC<CheckboxProps> = ({
         }
       }}
       className={cn(
-        "h-4 w-4 rounded-none flex items-center justify-center border-2 transition-all cursor-pointer select-none",
+        "h-4 w-4 rounded-[4px] flex items-center justify-center border transition-colors cursor-pointer select-none flex-shrink-0",
         checked
-          ? "bg-[#00f0ff] border-[#00f0ff] text-[#0e131b] shadow-[1px_1px_0_#062a38]"
-          : "bg-[#0e131b] border-[#2a3b50] hover:border-[#00f0ff] text-transparent",
+          ? "bg-sky-500 border-sky-400 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]"
+          : "bg-sky-200/[0.04] border-slate-600 hover:border-sky-400/70 text-transparent",
         disabled && "opacity-40 cursor-not-allowed",
         className
       )}
     >
-      {checked && <Check className="h-3 w-3 stroke-[3]" />}
+      {checked && <Check className="h-3 w-3 stroke-[2.75]" />}
     </button>
   );
 };

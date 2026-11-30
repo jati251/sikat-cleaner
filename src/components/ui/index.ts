@@ -12,3 +12,4 @@ export * from "./CleanItemList";
 export * from "./OperationProgressModal";
 export * from "./TopProgressBar";
 export * from "./UpdaterModal";
+export * from "./ErrorBanner";

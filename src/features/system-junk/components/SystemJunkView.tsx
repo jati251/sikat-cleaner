@@ -4,22 +4,33 @@ import { useCleanMutation } from "@/features/smart-scan/api";
 import { useAppStore } from "@/stores/useAppStore";
 import { useItemSelection } from "@/hooks/useItemSelection";
 import { ViewHeader } from "@/components/ui/ViewHeader";
-import { CategoryTabs, TabOption } from "@/components/ui/CategoryTabs";
+import { CategoryTabs } from "@/components/ui/CategoryTabs";
 import { CleanItemList } from "@/components/ui/CleanItemList";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { TopProgressBar } from "@/components/ui/TopProgressBar";
 import { OperationProgressModal } from "@/components/ui/OperationProgressModal";
+import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { Button } from "@/components/ui/Button";
-import { formatBytes } from "@/utils/formatters";
+import { buildCategoryTabs, formatBytes } from "@/utils/formatters";
 import { HardDrive, RefreshCw, Trash2 } from "lucide-react";
 import { CleanItem } from "@/types";
 
 export const SystemJunkView: React.FC = () => {
-  const { data: summary, isLoading, refetch, isRefetching } = useSystemJunkQuery();
+  const {
+    data: summary,
+    isLoading,
+    refetch,
+    isRefetching,
+  } = useSystemJunkQuery();
   const cleanMutation = useCleanMutation();
-  const { setLastReclaimed } = useAppStore();
+  const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
 
   const [activeCategory, setActiveCategory] = React.useState<string>("all");
+  const [statusMessage, setStatusMessage] = React.useState<{
+    text: string;
+    variant: "danger" | "warn";
+  } | null>(null);
+
   const items = React.useMemo(() => summary?.items ?? [], [summary]);
 
   const filteredItems = React.useMemo(() => {
@@ -27,121 +38,129 @@ export const SystemJunkView: React.FC = () => {
     return items.filter((i) => i.category === activeCategory);
   }, [items, activeCategory]);
 
+  const filteredTotalBytes = React.useMemo(
+    () => filteredItems.reduce((acc, i) => acc + i.size_bytes, 0),
+    [filteredItems]
+  );
+
   const {
     selectedIds,
+    selectedSet,
     toggleItem,
     selectAll,
     clearAll,
+    selectedCount,
     totalSelectedBytes,
-    setSelectedIds,
   } = useItemSelection<CleanItem>({
     items: filteredItems,
     getItemId: (i) => i.id,
     getItemBytes: (i) => i.size_bytes,
   });
 
-  const categories = React.useMemo<TabOption[]>(() => {
-    const counts: Record<string, number> = {};
-    items.forEach((i) => {
-      counts[i.category] = (counts[i.category] || 0) + 1;
-    });
-
-    const categoryList: TabOption[] = [
-      { id: "all", label: "ALL", count: items.length },
-    ];
-    Object.entries(counts).forEach(([cat, count]) => {
-      categoryList.push({ id: cat, label: cat.toUpperCase(), count });
-    });
-    return categoryList;
-  }, [items]);
+  const categories = React.useMemo(() => buildCategoryTabs(items), [items]);
 
   const handleCleanSelected = async () => {
-    const selectedPaths = items
-      .filter((i) => selectedIds.includes(i.id))
+    const selectedPaths = filteredItems
+      .filter((i) => selectedSet.has(i.id))
       .map((i) => i.path);
 
     if (selectedPaths.length === 0) return;
+    setStatusMessage(null);
 
     try {
       const res = await cleanMutation.mutateAsync({
         paths: selectedPaths,
         useTrash: true,
       });
-      setSelectedIds([]);
-      setLastReclaimed(res.reclaimed_bytes);
-      refetch();
+      clearAll();
+      if (res.reclaimed_bytes > 0) {
+        setLastReclaimed(res.reclaimed_bytes);
+      }
+      if (res.failed_items.length > 0) {
+        setStatusMessage({
+          text: `Cleaned with ${res.failed_items.length} skipped item(s): ${res.failed_items[0]}`,
+          variant: "warn",
+        });
+      }
     } catch (e) {
-      console.error("Cleanup error:", e);
+      setStatusMessage({
+        text: `Cleanup error: ${String(e)}`,
+        variant: "danger",
+      });
     }
   };
 
   return (
-    <div className="h-full flex flex-col p-5 space-y-4 overflow-hidden relative font-['VT323']">
-      {/* Background Fetch / Rescan Progress Bar */}
+    <div className="h-full flex flex-col px-5 py-4 space-y-3.5 overflow-hidden relative">
       <TopProgressBar isLoading={isRefetching} />
 
-      {/* Real Cleaning Progress Modal */}
       <OperationProgressModal
         isOpen={cleanMutation.isPending}
-        title="PURGING SYSTEM JUNK"
-        stage="Deleting application caches and temporary log archives..."
+        title="Cleaning System Junk"
+        stage="Moving application caches and temporary log archives to Trash…"
         indeterminate={true}
-        subdetail={`Target: ${selectedIds.length} items (${formatBytes(totalSelectedBytes)})`}
+        subdetail={`${selectedCount} items (${formatBytes(totalSelectedBytes)})`}
       />
 
-      {/* Header */}
       <ViewHeader
         icon={HardDrive}
-        iconColor="text-[#00f0ff]"
-        iconBg="bg-[#0e131b] border-[#2a3b50]"
-        title="SYSTEM JUNK CLEANER"
-        description="Clean redundant user caches, diagnostics logs, and temporary macOS trash."
+        iconColor="text-[#5ac8fa]"
+        iconBg="bg-[#5ac8fa]/12 border-[#5ac8fa]/20"
+        title="System Junk"
+        description="Remove redundant user caches, diagnostic logs, and items in Trash."
         actions={
-          <div className="flex items-center gap-2.5">
+          <>
             <Button
               variant="secondary"
               size="sm"
               onClick={() => refetch()}
               isLoading={isLoading || isRefetching}
             >
-              <RefreshCw className="h-3 w-3 mr-1" />
-              RE-SCAN
+              <RefreshCw className="h-3.5 w-3.5" />
+              Rescan
             </Button>
 
             <Button
               variant="primary"
-              size="md"
+              size="sm"
               onClick={handleCleanSelected}
-              disabled={selectedIds.length === 0 || cleanMutation.isPending}
+              disabled={selectedCount === 0 || cleanMutation.isPending}
               isLoading={cleanMutation.isPending}
-              className="shadow-[3px_3px_0_#062a38]"
             >
-              <Trash2 className="h-3.5 w-3.5 mr-1" />
-              PURGE ({formatBytes(totalSelectedBytes)})
+              <Trash2 className="h-3.5 w-3.5" />
+              Clean ({formatBytes(totalSelectedBytes)})
             </Button>
-          </div>
+          </>
         }
       />
 
-      {/* Category Tabs */}
-      <CategoryTabs
-        tabs={categories}
-        activeTab={activeCategory}
-        onChange={setActiveCategory}
-      />
+      {statusMessage && (
+        <ErrorBanner
+          message={statusMessage.text}
+          variant={statusMessage.variant}
+          onDismiss={() => setStatusMessage(null)}
+        />
+      )}
 
-      {/* Main List */}
-      <div className="flex-1 overflow-y-auto pr-1">
+      <div className="flex items-center justify-between flex-shrink-0">
+        <CategoryTabs
+          tabs={categories}
+          activeTab={activeCategory}
+          onChange={setActiveCategory}
+        />
+      </div>
+
+      <div className="flex-1 overflow-y-auto mac-scroll pb-2">
         {isLoading || isRefetching ? (
           <LoadingState
-            title="SCANNING SYSTEM JUNK"
-            label="Inspecting ~/Library/Caches and system logs..."
+            title="Scanning System Junk"
+            label="Inspecting ~/Library/Caches and system logs…"
             stages={[
-              "Reading ~/Library/Caches directory...",
-              "Analyzing browser & WebKit temporary cache stores...",
-              "Scanning diagnostic logs & crash reports in /Library/Logs...",
-              "Calculating size of items in macOS Trash bin...",
-              "Finalizing junk inventory...",
+              "Reading ~/Library/Caches directory…",
+              "Analyzing browser and WebKit cache stores…",
+              "Scanning diagnostic logs and crash reports…",
+              "Calculating size of items in macOS Trash…",
+              "Finalizing junk inventory…",
             ]}
           />
         ) : (
@@ -151,8 +170,8 @@ export const SystemJunkView: React.FC = () => {
             onToggleItem={toggleItem}
             onSelectAll={selectAll}
             onClearAll={clearAll}
-            totalBytes={summary?.total_bytes}
-            emptyTitle="SYSTEM IS CLEAN"
+            totalBytes={filteredTotalBytes}
+            emptyTitle="System is Clean"
             emptyDescription="No junk files found in this category."
           />
         )}

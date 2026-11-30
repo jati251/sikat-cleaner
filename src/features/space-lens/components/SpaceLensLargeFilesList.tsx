@@ -3,6 +3,7 @@ import { LargeFileItem } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { Modal } from "@/components/ui/Modal";
 import { CategoryTabs, TabOption } from "@/components/ui/CategoryTabs";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -16,9 +17,10 @@ import {
   Music,
   FileCode,
   FolderArchive,
-  ExternalLink,
+  FolderOpen,
   Trash2,
   ArrowUpDown,
+  AlertTriangle,
 } from "lucide-react";
 
 export type LargeFileSortOption =
@@ -39,17 +41,19 @@ export interface SpaceLensLargeFilesListProps {
 }
 
 const FILE_TYPE_TABS: TabOption[] = [
-  { id: "all", label: "ALL FILES" },
-  { id: "video", label: "VIDEO" },
+  { id: "all", label: "All Files" },
+  { id: "video", label: "Video" },
   { id: "disk_image", label: "DMG / ISO" },
-  { id: "archive", label: "ARCHIVES" },
-  { id: "document", label: "DOCUMENTS" },
-  { id: "audio", label: "AUDIO" },
+  { id: "archive", label: "Archives" },
+  { id: "document", label: "Documents" },
+  { id: "audio", label: "Audio" },
 ];
 
 const MIN_SIZE_OPTIONS = [50, 100, 500, 1000];
 
-export const SpaceLensLargeFilesList: React.FC<SpaceLensLargeFilesListProps> = ({
+export const SpaceLensLargeFilesList: React.FC<
+  SpaceLensLargeFilesListProps
+> = ({
   files,
   isLoading,
   minSizeMb,
@@ -59,6 +63,7 @@ export const SpaceLensLargeFilesList: React.FC<SpaceLensLargeFilesListProps> = (
 }) => {
   const [fileTypeFilter, setFileTypeFilter] = React.useState<string>("all");
   const [sortBy, setSortBy] = React.useState<LargeFileSortOption>("size_desc");
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
 
   const filteredAndSortedFiles = React.useMemo(() => {
     let result = files;
@@ -87,11 +92,12 @@ export const SpaceLensLargeFilesList: React.FC<SpaceLensLargeFilesListProps> = (
   }, [files, fileTypeFilter, sortBy]);
 
   const {
-    selectedIds,
+    selectedSet,
     toggleItem,
     selectAll,
     clearAll,
     isAllSelected,
+    selectedCount,
     totalSelectedBytes,
   } = useItemSelection<LargeFileItem>({
     items: filteredAndSortedFiles,
@@ -99,55 +105,58 @@ export const SpaceLensLargeFilesList: React.FC<SpaceLensLargeFilesListProps> = (
     getItemBytes: (f) => f.size_bytes,
   });
 
-  const handleDelete = async () => {
+  const handleConfirmDelete = async () => {
     const paths = filteredAndSortedFiles
-      .filter((f) => selectedIds.includes(f.id))
+      .filter((f) => selectedSet.has(f.id))
       .map((f) => f.path);
+    setConfirmOpen(false);
     if (paths.length === 0) return;
     await onDeleteSelected(paths);
+    clearAll();
   };
 
   const getFileIcon = (type: string) => {
     switch (type) {
       case "video":
       case "disk_image":
-        return <Film className="h-4 w-4 text-[#ff2a6d]" />;
+        return <Film className="h-4 w-4 text-[#ff453a]" />;
       case "archive":
-        return <Archive className="h-4 w-4 text-[#ffb703]" />;
+        return <Archive className="h-4 w-4 text-[#ff9f0a]" />;
       case "document":
-        return <FileText className="h-4 w-4 text-[#e2f1f8]" />;
+        return <FileText className="h-4 w-4 text-white/80" />;
       case "audio":
-        return <Music className="h-4 w-4 text-[#00ff88]" />;
+        return <Music className="h-4 w-4 text-[#30d158]" />;
       case "code":
-        return <FileCode className="h-4 w-4 text-[#00f0ff]" />;
+        return <FileCode className="h-4 w-4 text-[#bf5af2]" />;
       default:
-        return <FolderArchive className="h-4 w-4 text-[#88a7be]" />;
+        return <FolderArchive className="h-4 w-4 text-white/55" />;
     }
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 space-y-3 font-['VT323']">
+    <div className="flex-1 flex flex-col min-h-0 space-y-3">
       {/* Filters & Threshold Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 flex-shrink-0">
+      <div className="flex items-center justify-between gap-3 flex-shrink-0 flex-wrap">
         <CategoryTabs
           tabs={FILE_TYPE_TABS}
           activeTab={fileTypeFilter}
           onChange={setFileTypeFilter}
         />
 
-        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap justify-between sm:justify-end">
-          {/* Threshold buttons */}
-          <div className="flex items-center gap-1 bg-[#0e131b] p-1 border-2 border-[#2a3b50] text-sm">
-            <span className="text-[#506882] px-1 font-['Press_Start_2P'] text-[8px]">MIN:</span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="inline-flex items-center gap-0.5 p-[3px] rounded-[8px] bg-black/25 border border-white/[0.06]">
+            <span className="text-white/40 px-1.5 text-[11px] font-medium">
+              Min:
+            </span>
             {MIN_SIZE_OPTIONS.map((mb) => (
               <button
                 key={mb}
                 type="button"
                 onClick={() => onMinSizeChange(mb)}
-                className={`px-2 py-0.5 font-['VT323'] text-base transition-colors cursor-pointer ${
+                className={`px-2 py-0.5 rounded-[5px] text-[11.5px] font-medium transition-colors cursor-pointer tabular-nums ${
                   minSizeMb === mb
-                    ? "bg-[#00f0ff] text-[#0e131b] font-bold"
-                    : "text-[#e2f1f8] hover:text-[#00f0ff]"
+                    ? "bg-white/[0.14] text-white"
+                    : "text-white/55 hover:text-white/85"
                 }`}
               >
                 &gt;{mb >= 1000 ? `${mb / 1000}GB` : `${mb}MB`}
@@ -155,44 +164,42 @@ export const SpaceLensLargeFilesList: React.FC<SpaceLensLargeFilesListProps> = (
             ))}
           </div>
 
-          {/* Delete Action Button */}
           <Button
             variant="danger"
-            size="md"
-            onClick={handleDelete}
-            disabled={selectedIds.length === 0 || isDeleting}
+            size="sm"
+            onClick={() => setConfirmOpen(true)}
+            disabled={selectedCount === 0 || isDeleting}
             isLoading={isDeleting}
-            className="shadow-[3px_3px_0_#380817] flex-shrink-0"
           >
-            <Trash2 className="h-3.5 w-3.5 mr-1" />
-            TRASH ({formatBytes(totalSelectedBytes)})
+            <Trash2 className="h-3.5 w-3.5" />
+            Trash ({formatBytes(totalSelectedBytes)})
           </Button>
         </div>
       </div>
 
-      {/* List Content */}
-      <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+      {/* Grouped File List */}
+      <div className="flex-1 overflow-y-auto mac-scroll pb-2">
         {isLoading ? (
           <LoadingState
-            title="SCANNING LARGE FILES"
-            label="Inspecting disk allocations for oversized files..."
+            title="Scanning Large Files"
+            label="Inspecting disk allocations for oversized files…"
             stages={[
-              "Scanning disk volumes for large file allocations...",
-              "Filtering files exceeding size threshold...",
-              "Inspecting archive, video, and disk image sizes...",
-              "Sorting large files by storage footprint...",
+              "Scanning disk volumes for large file allocations…",
+              "Filtering files exceeding size threshold…",
+              "Inspecting archive, video, and disk image sizes…",
+              "Sorting large files by storage footprint…",
             ]}
           />
         ) : filteredAndSortedFiles.length === 0 ? (
           <EmptyState
-            title="NO MATCHING LARGE FILES"
-            description="Try lowering the size threshold or switching file type filters."
+            title="No Matching Large Files"
+            description="Try lowering the minimum size threshold or switching file type filters."
           />
         ) : (
-          <>
-            {/* Header select all & sort bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between px-3 py-2 text-base text-[#e2f1f8] bg-[#0e131b] border border-[#2a3b50] gap-2.5">
-              <div className="flex items-center gap-2">
+          <div className="mac-group">
+            {/* Table Header Bar */}
+            <div className="flex items-center justify-between px-3.5 py-2 text-[12px] text-white/60 bg-white/[0.025] border-b border-white/[0.07] gap-3">
+              <div className="flex items-center gap-2.5">
                 <Checkbox
                   checked={isAllSelected}
                   onChange={(c) => (c ? selectAll() : clearAll())}
@@ -200,93 +207,174 @@ export const SpaceLensLargeFilesList: React.FC<SpaceLensLargeFilesListProps> = (
                 />
                 <label
                   htmlFor="select-filtered-lens"
-                  className="cursor-pointer text-base select-none"
+                  className="cursor-pointer select-none font-medium text-white/75 tabular-nums"
                 >
-                  SELECT ALL ({selectedIds.length} OF {filteredAndSortedFiles.length} FILES)
+                  Select All{" "}
+                  <span className="text-white/40 font-normal">
+                    ({selectedCount} of {filteredAndSortedFiles.length})
+                  </span>
                 </label>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-3 flex-wrap">
-                {/* Sort Selector */}
-                <div className="flex items-center gap-1.5 bg-[#182230] border border-[#2a3b50] px-2 py-0.5">
-                  <ArrowUpDown className="h-3 w-3 text-[#00f0ff]" />
-                  <span className="text-[#506882] font-['Press_Start_2P'] text-[9px] uppercase">SORT:</span>
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5 bg-white/[0.05] border border-white/[0.08] rounded-[6px] px-2 py-0.5">
+                  <ArrowUpDown className="h-3 w-3 text-white/45" />
                   <select
                     value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as LargeFileSortOption)}
-                    className="bg-transparent text-[#00f0ff] font-['VT323'] text-base focus:outline-none cursor-pointer"
+                    onChange={(e) =>
+                      setSortBy(e.target.value as LargeFileSortOption)
+                    }
+                    aria-label="Sort large files"
+                    className="bg-transparent text-white/80 text-[11.5px] focus:outline-none cursor-pointer"
                   >
-                    <option value="size_desc" className="bg-[#0e131b] text-[#e2f1f8]">SIZE (LARGEST)</option>
-                    <option value="size_asc" className="bg-[#0e131b] text-[#e2f1f8]">SIZE (SMALLEST)</option>
-                    <option value="name_asc" className="bg-[#0e131b] text-[#e2f1f8]">NAME (A-Z)</option>
-                    <option value="name_desc" className="bg-[#0e131b] text-[#e2f1f8]">NAME (Z-A)</option>
-                    <option value="date_desc" className="bg-[#0e131b] text-[#e2f1f8]">DATE (NEWEST)</option>
-                    <option value="date_asc" className="bg-[#0e131b] text-[#e2f1f8]">DATE (OLDEST)</option>
+                    <option
+                      value="size_desc"
+                      className="bg-[#23262b] text-white"
+                    >
+                      Size: Largest
+                    </option>
+                    <option
+                      value="size_asc"
+                      className="bg-[#23262b] text-white"
+                    >
+                      Size: Smallest
+                    </option>
+                    <option
+                      value="name_asc"
+                      className="bg-[#23262b] text-white"
+                    >
+                      Name: A–Z
+                    </option>
+                    <option
+                      value="name_desc"
+                      className="bg-[#23262b] text-white"
+                    >
+                      Name: Z–A
+                    </option>
+                    <option
+                      value="date_desc"
+                      className="bg-[#23262b] text-white"
+                    >
+                      Date: Newest
+                    </option>
+                    <option
+                      value="date_asc"
+                      className="bg-[#23262b] text-white"
+                    >
+                      Date: Oldest
+                    </option>
                   </select>
                 </div>
 
-                <span className="text-[#00f0ff] font-bold text-lg">
-                  FOUND {filteredAndSortedFiles.length} FILES
+                <span className="text-[12px] text-white/50 tabular-nums">
+                  {filteredAndSortedFiles.length} files
                 </span>
               </div>
             </div>
 
-            {filteredAndSortedFiles.map((file) => {
-              const isSelected = selectedIds.includes(file.id);
+            <div className="divide-y divide-white/[0.06]">
+              {filteredAndSortedFiles.map((file) => {
+                const isSelected = selectedSet.has(file.id);
 
-              return (
-                <div
-                  key={file.id}
-                  onClick={() => toggleItem(file.id)}
-                  className={`group flex flex-col sm:flex-row sm:items-center justify-between p-3 border-2 transition-all cursor-pointer gap-2.5 ${
-                    isSelected
-                      ? "bg-[#182230] border-[#00f0ff] shadow-[3px_3px_0_#062a38]"
-                      : "bg-[#182230] border-[#2a3b50] hover:border-[#506882]"
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0 pr-0 sm:pr-4 flex-1">
-                    <Checkbox checked={isSelected} onChange={() => toggleItem(file.id)} />
-                    <div className="p-1.5 border border-[#2a3b50] bg-[#0e131b] flex-shrink-0">
-                      {getFileIcon(file.file_type)}
+                return (
+                  <div
+                    key={file.id}
+                    onClick={() => toggleItem(file.id)}
+                    className={`group flex items-center justify-between px-3.5 py-2.5 transition-colors cursor-pointer gap-3 ${
+                      isSelected
+                        ? "bg-[#0a84ff]/[0.11]"
+                        : "hover:bg-white/[0.035]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <Checkbox
+                        checked={isSelected}
+                        onChange={() => toggleItem(file.id)}
+                      />
+                      <div className="h-7 w-7 rounded-[7px] bg-white/[0.05] border border-white/[0.07] flex items-center justify-center flex-shrink-0">
+                        {getFileIcon(file.file_type)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[13px] font-medium text-white/92 truncate">
+                            {file.name}
+                          </span>
+                          {file.extension && (
+                            <Badge variant="neutral" className="flex-shrink-0">
+                              .{file.extension}
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2.5 text-[11px] text-white/40 mt-0.5">
+                          <span className="tabular-nums flex-shrink-0">
+                            {formatTimestamp(file.last_modified)}
+                          </span>
+                          <span className="text-white/20">•</span>
+                          <span className="truncate font-mono select-text">
+                            {file.path}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-lg text-[#e2f1f8] truncate">
-                          {file.name}
-                        </span>
-                        <Badge variant="rose">.{file.extension}</Badge>
-                      </div>
-                      <div className="flex items-center gap-3 text-sm text-[#506882] mt-0.5 flex-wrap">
-                        <span>{formatTimestamp(file.last_modified)}</span>
-                        <span className="truncate max-w-sm font-mono text-xs text-[#506882]">
-                          {file.path}
-                        </span>
-                      </div>
+
+                    <div className="flex items-center gap-2.5 flex-shrink-0">
+                      <span className="text-[12.5px] font-semibold text-white/85 tabular-nums">
+                        {formatBytes(file.size_bytes)}
+                      </span>
+                      <button
+                        type="button"
+                        title="Reveal in Finder"
+                        aria-label={`Reveal ${file.name} in Finder`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          revealInFinder(file.path);
+                        }}
+                        className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 opacity-60 group-hover:opacity-100 hover:bg-white/[0.08] hover:text-white/90 transition-all cursor-pointer"
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
-
-                  <div className="flex items-center justify-between sm:justify-end gap-3 flex-shrink-0 pl-7 sm:pl-0 border-t sm:border-t-0 border-[#2a3b50]/60 pt-1.5 sm:pt-0">
-                    <span className="text-xl font-bold text-[#00f0ff]">
-                      {formatBytes(file.size_bytes)}
-                    </span>
-                    <button
-                      type="button"
-                      title="Reveal in Finder"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        revealInFinder(file.path);
-                      }}
-                      className="p-1 border border-[#2a3b50] bg-[#0e131b] text-[#506882] hover:text-[#00f0ff] hover:border-[#00f0ff] cursor-pointer"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </>
+                );
+              })}
+            </div>
+          </div>
         )}
       </div>
+
+      {/* Confirmation Sheet */}
+      <Modal
+        isOpen={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title={`Move ${selectedCount} File(s) to Trash`}
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-2.5 p-3 rounded-[9px] border border-[#ff453a]/25 bg-[#ff453a]/10 text-[#ff8a80] text-[12.5px] leading-snug">
+            <AlertTriangle className="h-4 w-4 text-[#ff453a] flex-shrink-0 mt-0.5" />
+            <span>
+              You are about to move {selectedCount} large file(s) totaling{" "}
+              <strong className="text-white font-semibold">
+                {formatBytes(totalSelectedBytes)}
+              </strong>{" "}
+              to your macOS Trash.
+            </span>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setConfirmOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button variant="danger" size="md" onClick={handleConfirmDelete}>
+              <Trash2 className="h-3.5 w-3.5" />
+              Move to Trash ({formatBytes(totalSelectedBytes)})
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

@@ -1,11 +1,16 @@
 import React from "react";
-import { useFolderLensQuery, useLargeFilesQuery, useFullDiskAccessQuery } from "../api";
+import {
+  useFolderLensQuery,
+  useLargeFilesQuery,
+  useFullDiskAccessQuery,
+} from "../api";
 import { useCleanMutation } from "@/features/smart-scan/api";
 import { useAppStore } from "@/stores/useAppStore";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { TopProgressBar } from "@/components/ui/TopProgressBar";
 import { OperationProgressModal } from "@/components/ui/OperationProgressModal";
+import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { formatBytes } from "@/utils/formatters";
@@ -28,14 +33,24 @@ import {
 
 export const SpaceLensView: React.FC = () => {
   const [viewMode, setViewMode] = React.useState<"bubble" | "list">("bubble");
-  const [currentPath, setCurrentPath] = React.useState<string | undefined>(undefined);
+  const [currentPath, setCurrentPath] = React.useState<string | undefined>(
+    undefined
+  );
   const [selectedNode, setSelectedNode] = React.useState<LensNode | null>(null);
   const [nodeToDelete, setNodeToDelete] = React.useState<LensNode | null>(null);
+  const [deletingTargetLabel, setDeletingTargetLabel] = React.useState<
+    string | undefined
+  >(undefined);
+  const [statusMessage, setStatusMessage] = React.useState<{
+    text: string;
+    variant: "danger" | "warn";
+  } | null>(null);
   const [minSizeMb, setMinSizeMb] = React.useState<number>(50);
 
-  const { data: hasFullDiskAccess = true, refetch: refetchFda } = useFullDiskAccessQuery();
+  const { data: hasFullDiskAccess = true, refetch: refetchFda } =
+    useFullDiskAccessQuery();
   const cleanMutation = useCleanMutation();
-  const { setLastReclaimed } = useAppStore();
+  const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
 
   const {
     data: folderData,
@@ -44,24 +59,26 @@ export const SpaceLensView: React.FC = () => {
     isRefetching: isFolderRefetching,
     error: folderError,
     isError: isFolderError,
-  } = useFolderLensQuery(currentPath);
+  } = useFolderLensQuery(currentPath, viewMode === "bubble");
 
   const {
     data: largeFiles = [],
     isLoading: isListLoading,
     refetch: refetchList,
     isRefetching: isListRefetching,
-  } = useLargeFilesQuery(undefined, minSizeMb);
+  } = useLargeFilesQuery(undefined, minSizeMb, viewMode === "list");
 
   const isPermissionDenied = Boolean(
     folderData?.permission_denied ||
-    (folderError && String(folderError).toLowerCase().includes("permission")) ||
-    (folderError && String(folderError).toLowerCase().includes("operation not permitted"))
+      (folderError &&
+        String(folderError).toLowerCase().includes("permission")) ||
+      (folderError &&
+        String(folderError).toLowerCase().includes("operation not permitted"))
   );
 
   const hasFolderError = Boolean(
     isFolderError ||
-    (folderData?.error_message && !folderData?.permission_denied)
+      (folderData?.error_message && !folderData?.permission_denied)
   );
 
   const handleNavigate = (path: string) => {
@@ -90,101 +107,137 @@ export const SpaceLensView: React.FC = () => {
 
   const handleConfirmDeleteNode = async () => {
     if (!nodeToDelete) return;
+    const target = nodeToDelete;
+    setNodeToDelete(null);
+    setDeletingTargetLabel(target.path);
+    setStatusMessage(null);
+
     try {
       const res = await cleanMutation.mutateAsync({
-        paths: [nodeToDelete.path],
+        paths: [target.path],
         useTrash: true,
       });
-      setLastReclaimed(res.reclaimed_bytes);
-      setNodeToDelete(null);
       setSelectedNode(null);
-      refetchFolder();
+      if (res.reclaimed_bytes > 0) {
+        setLastReclaimed(res.reclaimed_bytes);
+      }
+      if (res.failed_items.length > 0) {
+        setStatusMessage({
+          text: `Could not move to Trash: ${res.failed_items[0]}`,
+          variant: "warn",
+        });
+      }
     } catch (e) {
-      console.error("Delete node error:", e);
+      setStatusMessage({
+        text: `Delete failed: ${String(e)}`,
+        variant: "danger",
+      });
+    } finally {
+      setDeletingTargetLabel(undefined);
     }
   };
 
   const handleDeleteSelectedLargeFiles = async (paths: string[]) => {
+    setDeletingTargetLabel(`${paths.length} selected file(s)`);
+    setStatusMessage(null);
     try {
       const res = await cleanMutation.mutateAsync({
         paths,
         useTrash: true,
       });
-      setLastReclaimed(res.reclaimed_bytes);
-      refetchList();
+      if (res.reclaimed_bytes > 0) {
+        setLastReclaimed(res.reclaimed_bytes);
+      }
+      if (res.failed_items.length > 0) {
+        setStatusMessage({
+          text: `Completed with ${res.failed_items.length} skipped file(s): ${res.failed_items[0]}`,
+          variant: "warn",
+        });
+      }
     } catch (e) {
-      console.error("Delete large files error:", e);
+      setStatusMessage({
+        text: `Delete large files failed: ${String(e)}`,
+        variant: "danger",
+      });
+    } finally {
+      setDeletingTargetLabel(undefined);
     }
   };
 
   return (
-    <div className="h-full flex flex-col p-5 space-y-4 overflow-hidden relative font-['VT323']">
-      {/* Background Fetch / Rescan Progress Bar */}
-      <TopProgressBar
-        isLoading={isFolderRefetching || isListRefetching}
-      />
+    <div className="h-full flex flex-col px-5 py-4 space-y-3.5 overflow-hidden relative">
+      <TopProgressBar isLoading={isFolderRefetching || isListRefetching} />
 
-      {/* Delete Progress Modal */}
       <OperationProgressModal
         isOpen={cleanMutation.isPending}
-        title="MOVING ITEM TO TRASH"
-        stage="Deleting selected item via macOS Finder trash..."
+        title="Moving to Trash"
+        stage="Sending selected item(s) to macOS Trash…"
         indeterminate={true}
-        subdetail={nodeToDelete ? nodeToDelete.path : undefined}
+        subdetail={deletingTargetLabel}
       />
 
-      {/* Top Header */}
       <ViewHeader
         icon={PieChart}
-        iconColor="text-[#00f0ff]"
-        iconBg="bg-[#0e131b] border-[#2a3b50]"
-        title="SPACE LENS VISUALIZER"
-        description="Interactive circle-packing bubble map. Inspect sizes and dive into folders."
+        iconColor="text-[#30d158]"
+        iconBg="bg-[#30d158]/12 border-[#30d158]/20"
+        title="Space Lens"
+        description="Inspect folder weights visually or hunt down oversized files across your Mac."
         actions={
           <div className="flex items-center gap-2">
-            <div className="flex items-center bg-[#0e131b] p-0.5 border-2 border-[#2a3b50]">
+            {/* macOS Segmented Mode Switcher */}
+            <div className="inline-flex items-center p-[3px] rounded-[8px] bg-black/25 border border-white/[0.06]">
               <button
                 type="button"
                 onClick={() => setViewMode("bubble")}
-                className={`px-3 py-1 font-['Press_Start_2P'] text-[9px] uppercase transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                   viewMode === "bubble"
-                    ? "bg-[#00f0ff] text-[#0e131b] shadow-[1px_1px_0_#062a38] font-bold"
-                    : "text-[#e2f1f8] hover:text-[#00f0ff]"
+                    ? "bg-white/[0.14] text-white shadow-sm"
+                    : "text-white/55 hover:text-white/85"
                 }`}
               >
-                <CircleDot className="h-3 w-3 inline mr-1" />
-                BUBBLE
+                <CircleDot className="h-3.5 w-3.5" />
+                Map
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("list")}
-                className={`px-3 py-1 font-['Press_Start_2P'] text-[9px] uppercase transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-[6px] text-[12px] font-medium transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                   viewMode === "list"
-                    ? "bg-[#00f0ff] text-[#0e131b] shadow-[1px_1px_0_#062a38] font-bold"
-                    : "text-[#e2f1f8] hover:text-[#00f0ff]"
+                    ? "bg-white/[0.14] text-white shadow-sm"
+                    : "text-white/55 hover:text-white/85"
                 }`}
               >
-                <ListFilter className="h-3 w-3 inline mr-1" />
-                LIST
+                <ListFilter className="h-3.5 w-3.5" />
+                Large Files
               </button>
             </div>
 
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => (viewMode === "bubble" ? handleRescanFolder() : refetchList())}
+              onClick={() =>
+                viewMode === "bubble" ? handleRescanFolder() : refetchList()
+              }
               isLoading={
                 viewMode === "bubble"
                   ? isFolderLoading || isFolderRefetching
                   : isListLoading || isListRefetching
               }
             >
-              <RefreshCw className="h-3 w-3 mr-1" />
-              RE-SCAN
+              <RefreshCw className="h-3.5 w-3.5" />
+              Rescan
             </Button>
           </div>
         }
       />
+
+      {statusMessage && (
+        <ErrorBanner
+          message={statusMessage.text}
+          variant={statusMessage.variant}
+          onDismiss={() => setStatusMessage(null)}
+        />
+      )}
 
       {/* VIEW MODE 1: Interactive Bubble Map */}
       {viewMode === "bubble" && (
@@ -198,35 +251,36 @@ export const SpaceLensView: React.FC = () => {
           />
 
           {!hasFullDiskAccess && !isPermissionDenied && (
-            <div className="flex items-center justify-between px-3 py-1.5 border-2 border-[#00f0ff] bg-[#0e131b] text-[#00f0ff] flex-shrink-0 text-base">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-[#00f0ff] flex-shrink-0" />
-                <span>
-                  FULL DISK ACCESS RECOMMENDED: macOS requires disk access to calculate deep system files.
+            <div className="flex items-center justify-between px-3.5 py-2 rounded-[9px] border border-[#0a84ff]/25 bg-[#0a84ff]/10 text-[#8ec8ff] flex-shrink-0 text-[12px]">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="h-4 w-4 text-[#0a84ff] flex-shrink-0" />
+                <span className="truncate">
+                  Full Disk Access is recommended so macOS allows inspecting
+                  protected system folders.
                 </span>
               </div>
               <button
                 type="button"
                 onClick={openFullDiskAccessSettings}
-                className="text-[#e2f1f8] hover:text-[#00f0ff] font-['Press_Start_2P'] text-[8px] underline ml-3 flex items-center gap-1 cursor-pointer flex-shrink-0"
+                className="text-white hover:text-[#64b5ff] font-medium ml-3 inline-flex items-center gap-1 cursor-pointer flex-shrink-0"
               >
-                <span>OPEN SETTINGS</span>
+                <span>Open Settings</span>
                 <ExternalLink className="h-3 w-3" />
               </button>
             </div>
           )}
 
-          <div className="flex-1 flex items-stretch gap-4 min-h-0 overflow-hidden">
+          <div className="flex-1 flex items-stretch gap-3.5 min-h-0 overflow-hidden">
             <div className="flex-1 h-full min-h-0 relative">
               {isFolderLoading || isFolderRefetching ? (
                 <LoadingState
-                  title="COMPUTING SPACE LENS"
-                  label={`Scanning storage in ${currentPath || "Home"}...`}
+                  title="Computing Space Lens"
+                  label={`Scanning storage in ${currentPath || "Home"}…`}
                   stages={[
-                    `Traversing directory hierarchy for ${currentPath || "Home"}...`,
-                    "Aggregating file sizes and subdirectory weights...",
-                    "Computing packing coordinates...",
-                    "Generating interactive storage visualization...",
+                    `Traversing directory hierarchy for ${currentPath || "Home"}…`,
+                    "Aggregating file sizes and subdirectory weights…",
+                    "Computing layout coordinates…",
+                    "Generating interactive storage map…",
                   ]}
                 />
               ) : isPermissionDenied ? (
@@ -236,22 +290,33 @@ export const SpaceLensView: React.FC = () => {
                   onGoHome={() => handleNavigate("~")}
                 />
               ) : hasFolderError ? (
-                <div className="h-full w-full border-2 border-[#2a3b50] bg-[#0e131b] flex flex-col items-center justify-center text-center p-6 gap-3">
-                  <div className="p-3 border border-[#ff2a6d] bg-[#0e131b] text-[#ff2a6d]">
-                    <FolderX className="h-8 w-8" />
+                <div className="h-full w-full mac-card flex flex-col items-center justify-center text-center p-6 gap-2.5">
+                  <div className="h-11 w-11 rounded-[12px] bg-[#ff453a]/12 border border-[#ff453a]/25 text-[#ff453a] flex items-center justify-center">
+                    <FolderX className="h-5 w-5" />
                   </div>
-                  <h3 className="font-['Press_Start_2P'] text-xs text-[#ff2a6d]">
-                    CANNOT READ FOLDER
+                  <h3 className="text-[14px] font-semibold text-white/90">
+                    Cannot Read Folder
                   </h3>
-                  <p className="text-base text-[#e2f1f8] max-w-sm">
-                    {folderData?.error_message || (folderError ? String(folderError) : "An unknown error occurred")}
+                  <p className="text-[12.5px] text-white/55 max-w-sm">
+                    {folderData?.error_message ||
+                      (folderError
+                        ? String(folderError)
+                        : "An unknown error occurred")}
                   </p>
                   <div className="flex items-center gap-2 mt-2">
-                    <Button variant="secondary" size="sm" onClick={handleRescanFolder}>
-                      RETRY
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleRescanFolder}
+                    >
+                      Retry
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => handleNavigate("~")}>
-                      GO TO HOME
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleNavigate("~")}
+                    >
+                      Go to Home
                     </Button>
                   </div>
                 </div>
@@ -293,44 +358,46 @@ export const SpaceLensView: React.FC = () => {
         />
       )}
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete Confirmation Sheet */}
       {nodeToDelete && (
         <Modal
           isOpen={Boolean(nodeToDelete)}
           onClose={() => setNodeToDelete(null)}
-          title={`MOVE TO TRASH: ${nodeToDelete.name}`}
+          title={`Move "${nodeToDelete.name}" to Trash`}
         >
-          <div className="space-y-4 font-['VT323']">
-            <div className="flex items-start gap-2 p-2 border-2 border-[#ff2a6d] bg-[#0e131b] text-[#ff2a6d] text-base">
-              <AlertTriangle className="h-5 w-5 flex-shrink-0" />
+          <div className="space-y-4">
+            <div className="flex items-start gap-2.5 p-3 rounded-[9px] border border-[#ff453a]/25 bg-[#ff453a]/10 text-[#ff8a80] text-[12.5px] leading-snug">
+              <AlertTriangle className="h-4 w-4 text-[#ff453a] flex-shrink-0 mt-0.5" />
               <span>
                 {nodeToDelete.is_dir
-                  ? "This will move this folder and all its contents to your macOS Trash."
-                  : "This will move the selected file to your macOS Trash."}
+                  ? "This will move the selected folder and all of its contents to macOS Trash."
+                  : "This will move the selected file to macOS Trash."}
               </span>
             </div>
 
-            <div className="p-3 border border-[#2a3b50] bg-[#0e131b] space-y-1 text-base text-[#e2f1f8]">
-              <div>PATH: {nodeToDelete.path}</div>
-              <div>SIZE: {formatBytes(nodeToDelete.size_bytes)}</div>
+            <div className="p-3 rounded-[9px] border border-white/[0.08] bg-black/25 space-y-1 text-[12px] text-white/80 break-all">
+              <div className="font-mono text-[11.5px] text-white/65 select-text">
+                {nodeToDelete.path}
+              </div>
+              <div className="text-white/90 font-medium tabular-nums pt-1">
+                Size: {formatBytes(nodeToDelete.size_bytes)}
+              </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
               <Button
                 variant="secondary"
                 size="md"
                 onClick={() => setNodeToDelete(null)}
-                disabled={cleanMutation.isPending}
               >
-                CANCEL
+                Cancel
               </Button>
               <Button
                 variant="danger"
                 size="md"
                 onClick={handleConfirmDeleteNode}
-                isLoading={cleanMutation.isPending}
               >
-                CONFIRM TRASH ({formatBytes(nodeToDelete.size_bytes)})
+                Move to Trash ({formatBytes(nodeToDelete.size_bytes)})
               </Button>
             </div>
           </div>

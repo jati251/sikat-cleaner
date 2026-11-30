@@ -114,3 +114,57 @@ pub struct LensFolderResponse {
     pub permission_denied: bool,
     pub error_message: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuplicateFile {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub last_modified: i64,
+    pub extension: String,
+    pub file_type: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuplicateGroup {
+    pub hash: String,
+    pub size_bytes: u64,
+    pub wasted_bytes: u64,
+    pub files: Vec<DuplicateFile>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuplicateScanSummary {
+    pub total_groups: usize,
+    pub total_duplicate_files: usize,
+    pub total_wasted_bytes: u64,
+    pub groups: Vec<DuplicateGroup>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcessInfo {
+    pub pid: u32,
+    pub name: String,
+    pub cpu_usage: f32,
+    pub memory_bytes: u64,
+    pub is_protected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemMonitorSnapshot {
+    pub memory: MemoryStats,
+    pub swap_total_bytes: u64,
+    pub swap_used_bytes: u64,
+    pub cpu_brand: String,
+    pub cpu_cores: usize,
+    pub load_avg_1m: f64,
+    pub load_avg_5m: f64,
+    pub load_avg_15m: f64,
+    pub uptime_secs: u64,
+    pub os_version: String,
+    pub host_name: String,
+    pub net_rx_bytes_per_sec: u64,
+    pub net_tx_bytes_per_sec: u64,
+    pub top_processes: Vec<ProcessInfo>,
+}

@@ -1,5 +1,4 @@
 import React from "react";
-import { motion, AnimatePresence } from "motion/react";
 import { X } from "lucide-react";
 import { cn } from "@/utils/cn";
 
@@ -9,6 +8,7 @@ export interface ModalProps {
   title: string;
   children: React.ReactNode;
   className?: string;
+  preventClose?: boolean;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -17,48 +17,117 @@ export const Modal: React.FC<ModalProps> = ({
   title,
   children,
   className,
+  preventClose = false,
 }) => {
-  return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-[#0e131b]/85 backdrop-blur-sm"
-          />
+  const dialogRef = React.useRef<HTMLDialogElement>(null);
+  const titleId = React.useId();
+  const pressedOutsideRef = React.useRef(false);
 
-          {/* Dialog Card */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
-            className={cn(
-              "relative z-10 w-full max-w-lg rounded-none border-2 border-[#2a3b50] bg-[#182230] p-6 shadow-[8px_8px_0_#06101a]",
-              className
-            )}
-          >
-            <div className="flex items-center justify-between pb-3.5 border-b-2 border-[#2a3b50]">
-              <h3 className="text-xs sm:text-sm font-['Press_Start_2P'] uppercase text-[#00f0ff] tracking-wider">
-                {title}
-              </h3>
+  React.useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (isOpen) {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [isOpen]);
+
+  const isOutsideDialog = (e: React.PointerEvent<HTMLDialogElement>) => {
+    const dialog = dialogRef.current;
+    if (!dialog) return false;
+    const rect = dialog.getBoundingClientRect();
+    return (
+      e.clientX < rect.left ||
+      e.clientX > rect.right ||
+      e.clientY < rect.top ||
+      e.clientY > rect.bottom
+    );
+  };
+
+  const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement>) => {
+    if (preventClose) {
+      e.preventDefault();
+      return;
+    }
+    onClose();
+  };
+
+  const handleClose = () => {
+    const dialog = dialogRef.current;
+    if (dialog) {
+      dialog.returnValue = "";
+    }
+    if (!preventClose && isOpen) {
+      onClose();
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDialogElement>) => {
+    if (preventClose) {
+      pressedOutsideRef.current = false;
+      return;
+    }
+    // Fallback for WebKit/Safari where <dialog closedby="any"> is not yet supported
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      pressedOutsideRef.current = isOutsideDialog(e);
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDialogElement>) => {
+    if (preventClose) return;
+    if (
+      !("closedBy" in HTMLDialogElement.prototype) &&
+      pressedOutsideRef.current &&
+      isOutsideDialog(e)
+    ) {
+      pressedOutsideRef.current = false;
+      dialogRef.current?.close();
+    }
+  };
+
+  const closedByAttr = preventClose ? "none" : "any";
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      {...({ closedby: closedByAttr } as Record<string, string>)}
+      onCancel={handleCancel}
+      onClose={handleClose}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      className={cn(
+        "m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-[14px] border border-sky-200/[0.14] bg-[#131b2c] p-5 text-slate-100 shadow-[0_24px_64px_rgba(2,6,18,0.75),inset_0_1px_0_rgba(219,234,254,0.1)]",
+        className
+      )}
+    >
+      {isOpen && (
+        <>
+          <div className="flex items-center justify-between pb-3.5 border-b border-white/[0.08]">
+            <h1
+              id={titleId}
+              className="text-[14px] font-semibold text-white/95 tracking-[-0.01em] truncate pr-3"
+            >
+              {title}
+            </h1>
+            {!preventClose && (
               <button
                 type="button"
+                aria-label="Close dialog"
                 onClick={onClose}
-                className="p-1 border-2 border-[#2a3b50] bg-[#0e131b] text-[#e2f1f8] hover:border-[#00f0ff] hover:text-[#00f0ff] cursor-pointer"
+                className="h-6 w-6 rounded-full bg-white/[0.07] text-white/60 hover:bg-white/[0.14] hover:text-white flex items-center justify-center transition-colors cursor-pointer flex-shrink-0"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
-            </div>
-            <div className="mt-4">{children}</div>
-          </motion.div>
-        </div>
+            )}
+          </div>
+          <div className="mt-4">{children}</div>
+        </>
       )}
-    </AnimatePresence>
+    </dialog>
   );
 };

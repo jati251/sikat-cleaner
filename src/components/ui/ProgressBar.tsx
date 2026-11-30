@@ -19,61 +19,63 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   size = "md",
   className,
   showLabel = false,
-  label = "STATUS",
+  label = "Progress",
 }) => {
   const clampedValue = Math.min(100, Math.max(0, value));
 
   const colorStyles: Record<string, string> = {
-    purple: "bg-[#00f0ff]",
-    cyan: "bg-[#00f0ff]",
-    emerald: "bg-[#00ff88]",
-    rose: "bg-[#ff2a6d]",
-    indigo: "bg-[#2a3b50]",
-    amber: "bg-[#ffb703]",
-    gradient: "bg-[#00f0ff]",
+    purple: "bg-violet-400",
+    cyan: "bg-sky-400",
+    emerald: "bg-emerald-400",
+    rose: "bg-rose-500",
+    indigo: "bg-indigo-400",
+    amber: "bg-amber-400",
+    gradient: "bg-gradient-to-r from-[#2563eb] via-[#0ea5e9] to-[#38bdf8]",
   };
 
   const heightStyles: Record<string, string> = {
-    xs: "h-2",
-    sm: "h-3",
-    md: "h-4",
-    lg: "h-6",
+    xs: "h-[4px]",
+    sm: "h-[5px]",
+    md: "h-[6px]",
+    lg: "h-2",
   };
 
   return (
-    <div className={cn("w-full font-['VT323']", className)}>
+    <div className={cn("w-full", className)}>
       {showLabel && (
-        <div className="flex justify-between text-base text-[#e2f1f8] mb-1">
+        <div className="flex justify-between text-[11.5px] text-slate-400 mb-1.5 tabular-nums">
           <span>{label}</span>
           {!indeterminate && (
-            <span className="text-[#00f0ff]">{clampedValue.toFixed(0)}%</span>
+            <span className="text-slate-200 font-medium">
+              {clampedValue.toFixed(0)}%
+            </span>
           )}
         </div>
       )}
       <div
         className={cn(
-          "w-full bg-[#0e131b] rounded-none overflow-hidden border-2 border-[#2a3b50] relative p-0.5",
+          "w-full bg-slate-800/90 rounded-full overflow-hidden relative",
           heightStyles[size]
         )}
       >
         {indeterminate ? (
           <motion.div
             className={cn(
-              "h-full w-1/4 absolute top-0.5 bottom-0.5",
+              "h-full w-1/3 rounded-full absolute top-0 bottom-0",
               colorStyles[color]
             )}
-            animate={{ left: ["0%", "75%", "0%"] }}
+            animate={{ left: ["-35%", "100%"] }}
             transition={{
               repeat: Infinity,
-              duration: 1.6,
-              ease: "linear",
+              duration: 1.35,
+              ease: "easeInOut",
             }}
           />
         ) : (
           <div
             style={{ width: `${clampedValue}%` }}
             className={cn(
-              "h-full transition-all duration-200",
+              "h-full rounded-full transition-all duration-300",
               colorStyles[color]
             )}
           />

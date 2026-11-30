@@ -23,10 +23,14 @@ export function useCleanMutation() {
       return await safeInvoke<CleanResult>("clean_items", { paths, useTrash });
     },
     onSuccess: () => {
-      // Invalidate scans and memory stats
+      // Invalidate scans, space lens, and system stats
       queryClient.invalidateQueries({ queryKey: SMART_SCAN_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ["system-junk"] });
       queryClient.invalidateQueries({ queryKey: ["developer-junk"] });
+      queryClient.invalidateQueries({ queryKey: ["duplicates"] });
+      queryClient.invalidateQueries({ queryKey: ["privacy-traces"] });
+      queryClient.invalidateQueries({ queryKey: ["folder-lens"] });
+      queryClient.invalidateQueries({ queryKey: ["large-files"] });
       queryClient.invalidateQueries({ queryKey: ["memory-stats"] });
       queryClient.invalidateQueries({ queryKey: ["disk-stats"] });
     },

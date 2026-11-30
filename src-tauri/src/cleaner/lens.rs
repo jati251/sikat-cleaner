@@ -1,3 +1,4 @@
+use crate::cleaner::disk_util::{categorize_extension, expand_path};
 use crate::models::{LensFolderResponse, LensNode};
 use rayon::prelude::*;
 use std::fs;
@@ -9,28 +10,18 @@ pub fn scan_folder_lens(target_path: Option<String>) -> Result<LensFolderRespons
     let path = match target_path {
         Some(p) if !p.trim().is_empty() => {
             let p_trim = p.trim();
-            if p_trim == "~" {
-                dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"))
-            } else if p_trim.starts_with("~/") {
-                if let Some(home) = dirs::home_dir() {
-                    home.join(&p_trim[2..])
+            if p_trim == "~" || p_trim.starts_with("~/") || p_trim.starts_with('/') {
+                expand_path(p_trim)
+            } else if let Some(home) = dirs::home_dir() {
+                // Relative shortcut like "Downloads", "Documents", "Desktop", "Movies"
+                let candidate = home.join(p_trim);
+                if candidate.exists() {
+                    candidate
                 } else {
                     PathBuf::from(p_trim)
                 }
-            } else if p_trim.starts_with('/') {
-                PathBuf::from(p_trim)
             } else {
-                // If it's a relative shortcut like "Downloads", "Documents", "Desktop", "Movies"
-                if let Some(home) = dirs::home_dir() {
-                    let candidate = home.join(p_trim);
-                    if candidate.exists() {
-                        candidate
-                    } else {
-                        PathBuf::from(p_trim)
-                    }
-                } else {
-                    PathBuf::from(p_trim)
-                }
+                PathBuf::from(p_trim)
             }
         }
         _ => dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")),
@@ -48,9 +39,7 @@ pub fn scan_folder_lens(target_path: Option<String>) -> Result<LensFolderRespons
             }
         });
 
-    let parent_path = path
-        .parent()
-        .map(|p| p.to_string_lossy().to_string());
+    let parent_path = path.parent().map(|p| p.to_string_lossy().to_string());
 
     if !path.exists() {
         return Ok(LensFolderResponse {
@@ -78,7 +67,8 @@ pub fn scan_folder_lens(target_path: Option<String>) -> Result<LensFolderRespons
                 children: vec![],
                 permission_denied: is_permission,
                 error_message: Some(if is_permission {
-                    "macOS requires Full Disk Access permission to view and analyze this folder.".to_string()
+                    "macOS requires Full Disk Access permission to view and analyze this folder."
+                        .to_string()
                 } else {
                     format!("Failed to read directory: {}", e)
                 }),
@@ -160,7 +150,7 @@ pub fn scan_folder_lens(target_path: Option<String>) -> Result<LensFolderRespons
         .collect();
 
     let mut sorted_children = children;
-    sorted_children.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+    sorted_children.sort_by_key(|b| std::cmp::Reverse(b.size_bytes));
 
     let total_bytes = sorted_children.iter().map(|c| c.size_bytes).sum();
 
@@ -181,19 +171,15 @@ fn get_dir_size(path: &Path) -> (u64, usize) {
 
     for entry in WalkDir::new(path)
         .min_depth(1)
-        .max_depth(4)
+        .max_depth(8)
         .follow_links(false)
         .into_iter()
         .filter_entry(|e| {
             let name = e.file_name().to_string_lossy();
-            !name.starts_with('.')
-                && name != "node_modules"
-                && name != ".git"
-                && name != "Containers"
-                && name != "Group Containers"
+            name != "Containers" && name != "Group Containers"
         })
         .filter_map(|e| e.ok())
-        .take(15_000)
+        .take(50_000)
     {
         item_count += 1;
         if entry.file_type().is_file() {
@@ -206,18 +192,6 @@ fn get_dir_size(path: &Path) -> (u64, usize) {
     (total_size, item_count)
 }
 
-fn categorize_extension(ext: &str) -> String {
-    match ext {
-        "mp4" | "mov" | "mkv" | "avi" | "webm" | "m4v" => "video".to_string(),
-        "dmg" | "iso" | "img" | "sparseimage" => "disk_image".to_string(),
-        "zip" | "tar" | "gz" | "7z" | "rar" | "pkg" | "xz" | "bz2" => "archive".to_string(),
-        "mp3" | "wav" | "flac" | "m4a" | "aac" | "ogg" => "audio".to_string(),
-        "pdf" | "psd" | "ai" | "sketch" | "fig" | "doc" | "docx" | "pages" | "xls" | "xlsx" | "ppt" | "pptx" => "document".to_string(),
-        "ts" | "tsx" | "js" | "jsx" | "rs" | "go" | "py" | "c" | "cpp" | "json" | "toml" | "yaml" | "yml" | "html" | "css" => "code".to_string(),
-        _ => "other".to_string(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,7 +202,6 @@ mod tests {
         assert!(res.is_ok());
         let folder = res.unwrap();
         assert!(!folder.current_path.is_empty());
-        println!("Path: {}, Total: {}, Children count: {}", folder.current_path, folder.total_bytes, folder.children.len());
     }
 
     #[test]
@@ -237,7 +210,6 @@ mod tests {
         assert!(res.is_ok());
         let folder = res.unwrap();
         assert!(folder.current_path.contains("Downloads"));
-        println!("Downloads Path: {}, Children: {}", folder.current_path, folder.children.len());
     }
 
     #[test]
@@ -259,11 +231,7 @@ mod tests {
 
     #[test]
     fn test_scan_protected_folder() {
-        // ~/Library/Safari is protected by macOS TCC FDA
         let res = scan_folder_lens(Some("~/Library/Safari".to_string()));
         assert!(res.is_ok());
-        let folder = res.unwrap();
-        println!("Safari perm denied: {}, error: {:?}", folder.permission_denied, folder.error_message);
-        // Either it's permission denied (true) or readable if FDA granted
     }
 }

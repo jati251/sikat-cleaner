@@ -15,10 +15,19 @@ export function useDeveloperJunkQuery(enabled: boolean = true) {
   });
 }
 
-export function useScanNodeModulesMutation() {
+export function useScanProjectArtifactsMutation() {
   return useMutation({
-    mutationFn: async (rootPath: string) => {
-      return await safeInvoke<CleanItem[]>("scan_project_node_modules", { rootPath });
+    mutationFn: async ({
+      rootPath,
+      artifactNames,
+    }: {
+      rootPath: string;
+      artifactNames: string[];
+    }) => {
+      return await safeInvoke<CleanItem[]>("scan_project_artifacts", {
+        rootPath,
+        artifactNames,
+      });
     },
   });
 }

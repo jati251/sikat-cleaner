@@ -1,25 +1,25 @@
 import React from "react";
+import { Loader2 } from "lucide-react";
 import { ProgressBar } from "./ProgressBar";
 
 export interface LoadingStateProps {
   title?: string;
   label?: string;
   stages?: string[];
-  accentColor?: "purple" | "cyan" | "indigo" | "rose" | "emerald" | "amber";
   className?: string;
 }
 
 export const LoadingState: React.FC<LoadingStateProps> = ({
-  title = "SCANNING SYSTEM DIRECTORIES",
-  label = "Reading disk metadata & inspecting caches...",
+  title = "Scanning System Directories",
+  label = "Reading disk metadata and inspecting caches…",
   stages,
   className = "",
 }) => {
   const defaultStages = [
     label,
-    "Reading filesystem metadata...",
-    "Querying macOS cache registries...",
-    "Analyzing item sizes & dependencies...",
+    "Reading filesystem metadata…",
+    "Querying macOS cache registries…",
+    "Analyzing item sizes and dependencies…",
   ];
 
   const activeStages = stages && stages.length > 0 ? stages : defaultStages;
@@ -33,24 +33,23 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
   }, [activeStages.length]);
 
   return (
-    <div className={`data-state ${className}`}>
-      {/* Sikat Signature 3-cube pixel loader */}
-      <div className="data-state-blocks mb-3">
-        <i />
-        <i />
-        <i />
+    <div
+      className={`min-h-[260px] w-full px-6 py-10 flex flex-col items-center justify-center text-center gap-2.5 ${className}`}
+    >
+      <div className="h-10 w-10 rounded-[11px] bg-[#0a84ff]/12 border border-[#0a84ff]/20 flex items-center justify-center text-[#0a84ff] mb-1">
+        <Loader2 className="h-5 w-5 animate-mac-spin" />
       </div>
 
-      <strong className="font-['Press_Start_2P'] text-xs sm:text-sm text-[#00f0ff] tracking-wider uppercase mb-1">
+      <h3 className="text-[14px] font-semibold text-white/90 tracking-[-0.01em]">
         {title}
-      </strong>
+      </h3>
 
-      <p className="font-['VT323'] text-lg text-[#e2f1f8] max-w-md">
+      <p className="text-[12.5px] text-white/50 max-w-md">
         {activeStages[stageIdx]}
       </p>
 
-      <div className="w-full max-w-xs mt-3">
-        <ProgressBar indeterminate color="cyan" size="sm" />
+      <div className="w-full max-w-[240px] mt-2">
+        <ProgressBar indeterminate color="cyan" size="xs" />
       </div>
     </div>
   );

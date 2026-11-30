@@ -12,21 +12,25 @@ export interface EmptyStateProps {
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
   icon: Icon = CheckCircle2,
-  iconColor = "text-[#00ff88]",
+  iconColor = "text-[#30d158]",
   title,
   description,
   action,
   className = "",
 }) => {
   return (
-    <div className={`data-state ${className}`}>
-      <div className={`p-3 border-2 border-[#2a3b50] bg-[#0e131b] ${iconColor} mb-2 shadow-[2px_2px_0_#062a38]`}>
-        <Icon className="h-6 w-6" />
+    <div
+      className={`min-h-[240px] w-full px-6 py-10 flex flex-col items-center justify-center text-center gap-2 ${className}`}
+    >
+      <div
+        className={`h-11 w-11 rounded-[12px] bg-white/[0.05] border border-white/[0.08] flex items-center justify-center ${iconColor} mb-1`}
+      >
+        <Icon className="h-5 w-5" />
       </div>
-      <strong className="font-['Press_Start_2P'] text-xs text-[#00f0ff] tracking-wider uppercase">
+      <h3 className="text-[14px] font-semibold text-white/90 tracking-[-0.01em]">
         {title}
-      </strong>
-      <p className="font-['VT323'] text-lg text-[#e2f1f8] max-w-sm">
+      </h3>
+      <p className="text-[12.5px] text-white/50 max-w-sm leading-relaxed">
         {description}
       </p>
       {action && <div className="mt-3">{action}</div>}

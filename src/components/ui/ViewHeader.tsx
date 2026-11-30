@@ -11,30 +11,32 @@ export interface ViewHeaderProps {
 
 export const ViewHeader: React.FC<ViewHeaderProps> = ({
   icon: Icon,
-  iconColor = "text-[#00f0ff]",
-  iconBg = "bg-[#0e131b] border-[#2a3b50]",
+  iconColor = "text-[#0a84ff]",
+  iconBg = "bg-[#0a84ff]/12 border-[#0a84ff]/20",
   title,
   description,
   actions,
 }) => {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3.5 mb-4 border-b-2 border-[#2a3b50] flex-shrink-0 gap-3">
+    <div className="flex items-center justify-between pb-3 border-b border-white/[0.07] flex-shrink-0 gap-4">
       <div className="flex items-center gap-3 min-w-0">
-        <div className={`p-2 border-2 shadow-[2px_2px_0_#06101a] ${iconBg} ${iconColor} flex-shrink-0`}>
-          <Icon className="h-5 w-5" />
+        <div
+          className={`h-9 w-9 rounded-[9px] border flex items-center justify-center flex-shrink-0 ${iconBg} ${iconColor}`}
+        >
+          <Icon className="h-[18px] w-[18px]" />
         </div>
         <div className="min-w-0">
-          <h2 className="text-xs sm:text-sm font-['Press_Start_2P'] text-[#00f0ff] tracking-wider uppercase flex items-center gap-2 truncate">
+          <h2 className="text-[15px] font-semibold text-white/95 tracking-[-0.015em] flex items-center gap-2 truncate leading-snug">
             {title}
           </h2>
-          <p className="text-base font-['VT323'] text-[#e2f1f8] mt-0.5 line-clamp-2 sm:line-clamp-none">{description}</p>
+          <p className="text-[12px] text-white/50 truncate leading-snug">
+            {description}
+          </p>
         </div>
       </div>
 
       {actions && (
-        <div className="flex items-center gap-2.5 flex-shrink-0 self-start sm:self-auto flex-wrap">
-          {actions}
-        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">{actions}</div>
       )}
     </div>
   );

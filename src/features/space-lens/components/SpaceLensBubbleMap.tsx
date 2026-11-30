@@ -34,7 +34,10 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
   onDiveIn,
 }) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
-  const [dimensions, setDimensions] = React.useState({ width: 800, height: 520 });
+  const [dimensions, setDimensions] = React.useState({
+    width: 800,
+    height: 520,
+  });
   const [hoveredNode, setHoveredNode] = React.useState<PackedItem | null>(null);
   const [mousePos, setMousePos] = React.useState({ x: 0, y: 0 });
 
@@ -61,22 +64,26 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
     const width = Math.max(dimensions.width, 300);
     const height = Math.max(dimensions.height, 300);
 
-    const topNodes = nodes.slice(0, 28);
+    const topNodes = [...nodes]
+      .sort((a, b) => b.size_bytes - a.size_bytes)
+      .slice(0, 28);
+
+    // Use a dynamic floor relative to the largest node and a gentle power scale
+    // BEFORE packing so d3.pack() keeps small bubbles readable with zero overlap.
+    const maxSize = Math.max(...topNodes.map((n) => n.size_bytes), 1);
+    const sizeFloor = Math.max(maxSize * 0.0005, 1);
 
     const rootData: BubbleDatum = {
       name: "root",
-      children: topNodes.map((n) => {
-        const scaledVal = Math.pow(Math.max(n.size_bytes, 1024 * 1024), 0.42);
-        return {
-          ...n,
-          value: Math.max(scaledVal, 100),
-        };
-      }),
+      children: topNodes.map((n) => ({
+        ...n,
+        value: Math.pow(Math.max(n.size_bytes, sizeFloor), 0.3),
+      })),
     };
 
     const packLayout = pack<BubbleDatum>()
       .size([width - 32, height - 32])
-      .padding(10);
+      .padding(8);
 
     const root = hierarchy<BubbleDatum>(rootData)
       .sum((d) => d.value ?? 0)
@@ -88,7 +95,7 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
       ...(leaf.data as LensNode),
       x: leaf.x + 16,
       y: leaf.y + 16,
-      r: Math.max(leaf.r, 26),
+      r: Math.max(leaf.r, 0),
       value: leaf.value ?? 0,
     }));
   }, [nodes, dimensions]);
@@ -96,21 +103,21 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
   const getNodeColor = (node: LensNode, isSelected: boolean) => {
     if (isSelected) {
       return {
-        fill: "#00f0ff",
-        stroke: "#ffffff",
-        strokeWidth: 3,
-        textColor: "#0e131b",
-        sizeColor: "#0e131b",
+        fill: "#0a84ff",
+        stroke: "rgba(255,255,255,0.85)",
+        strokeWidth: 2,
+        textColor: "#ffffff",
+        sizeColor: "rgba(255,255,255,0.85)",
       };
     }
 
     if (node.is_dir) {
       return {
-        fill: "#182230",
-        stroke: "#00f0ff",
-        strokeWidth: 2,
-        textColor: "#e2f1f8",
-        sizeColor: "#00f0ff",
+        fill: "rgba(10, 132, 255, 0.16)",
+        stroke: "rgba(10, 132, 255, 0.55)",
+        strokeWidth: 1.5,
+        textColor: "rgba(255,255,255,0.92)",
+        sizeColor: "#64b5ff",
       };
     }
 
@@ -118,59 +125,69 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
       case "video":
       case "disk_image":
         return {
-          fill: "#380817",
-          stroke: "#ff2a6d",
-          strokeWidth: 2,
-          textColor: "#e2f1f8",
-          sizeColor: "#ff2a6d",
+          fill: "rgba(255, 69, 58, 0.16)",
+          stroke: "rgba(255, 69, 58, 0.5)",
+          strokeWidth: 1.5,
+          textColor: "rgba(255,255,255,0.92)",
+          sizeColor: "#ff8a80",
         };
       case "archive":
         return {
-          fill: "#2b2108",
-          stroke: "#ffb703",
-          strokeWidth: 2,
-          textColor: "#e2f1f8",
-          sizeColor: "#ffb703",
+          fill: "rgba(255, 159, 10, 0.16)",
+          stroke: "rgba(255, 159, 10, 0.5)",
+          strokeWidth: 1.5,
+          textColor: "rgba(255,255,255,0.92)",
+          sizeColor: "#ffb340",
         };
       case "audio":
         return {
-          fill: "#082b1b",
-          stroke: "#00ff88",
-          strokeWidth: 2,
-          textColor: "#e2f1f8",
-          sizeColor: "#00ff88",
+          fill: "rgba(48, 209, 88, 0.16)",
+          stroke: "rgba(48, 209, 88, 0.5)",
+          strokeWidth: 1.5,
+          textColor: "rgba(255,255,255,0.92)",
+          sizeColor: "#4cd964",
         };
       case "code":
         return {
-          fill: "#082530",
-          stroke: "#00f0ff",
-          strokeWidth: 2,
-          textColor: "#e2f1f8",
-          sizeColor: "#00f0ff",
+          fill: "rgba(191, 90, 242, 0.16)",
+          stroke: "rgba(191, 90, 242, 0.5)",
+          strokeWidth: 1.5,
+          textColor: "rgba(255,255,255,0.92)",
+          sizeColor: "#d99bff",
         };
       default:
         return {
-          fill: "#182230",
-          stroke: "#2a3b50",
-          strokeWidth: 2,
-          textColor: "#e2f1f8",
-          sizeColor: "#88a7be",
+          fill: "rgba(255, 255, 255, 0.06)",
+          stroke: "rgba(255, 255, 255, 0.16)",
+          strokeWidth: 1.5,
+          textColor: "rgba(255,255,255,0.88)",
+          sizeColor: "rgba(255,255,255,0.55)",
         };
     }
   };
 
-  const getTruncatedName = (name: string, radius: number): string => {
-    const maxChars = Math.max(Math.floor(radius / 4.4), 5);
+  const getTruncatedName = (
+    name: string,
+    radius: number,
+    fontSize: number
+  ): string => {
+    const availableWidth = radius * 1.6;
+    const approxCharWidth = fontSize * 0.62;
+    const maxChars = Math.max(Math.floor(availableWidth / approxCharWidth), 3);
     if (name.length <= maxChars) return name;
     return name.slice(0, maxChars - 1) + "…";
   };
 
   if (nodes.length === 0) {
     return (
-      <div className="h-full w-full flex flex-col items-center justify-center text-[#506882] gap-3 border-2 border-[#2a3b50] bg-[#0e131b] font-['VT323']">
-        <HardDrive className="h-10 w-10 text-[#506882]" />
-        <p className="text-xl text-[#e2f1f8]">THIS FOLDER IS EMPTY</p>
-        <span className="text-base text-[#506882]">No files or directories detected</span>
+      <div className="h-full w-full flex flex-col items-center justify-center text-white/45 gap-2 mac-card">
+        <HardDrive className="h-8 w-8 text-white/30" />
+        <p className="text-[14px] font-medium text-white/80">
+          This folder is empty
+        </p>
+        <span className="text-[12px] text-white/45">
+          No files or directories detected
+        </span>
       </div>
     );
   }
@@ -179,7 +196,6 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
     <div
       ref={containerRef}
       onMouseMove={(e) => {
-        // Performance optimization: only compute rect & update state when tooltip is active
         if (!hoveredNode || !containerRef.current) return;
         const rect = containerRef.current.getBoundingClientRect();
         setMousePos({
@@ -187,7 +203,7 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
           y: e.clientY - rect.top,
         });
       }}
-      className="relative w-full h-full min-h-[460px] rounded-none border-2 border-[#2a3b50] bg-[#0e131b] shadow-[4px_4px_0_#06101a] overflow-hidden flex items-center justify-center select-none crt-screen"
+      className="relative w-full h-full min-h-[420px] mac-card bg-[#090d16] overflow-hidden flex items-center justify-center select-none"
     >
       <svg
         width={dimensions.width}
@@ -200,18 +216,18 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
           const color = getNodeColor(item, isSelected);
 
           const r = item.r;
-          const truncatedName = getTruncatedName(item.name, r);
+          const nameFontSize = Math.min(Math.max(r * 0.22, 8.5), 13);
+          const sizeFontSize = Math.min(Math.max(r * 0.19, 8), 12);
+          const iconSize = Math.min(Math.max(r * 0.28, 13), 22);
+          const verticalOffset = Math.min(r * 0.32, 26);
+          const truncatedName = getTruncatedName(item.name, r, nameFontSize);
           const formattedSize = formatBytes(item.size_bytes);
-
-          const nameFontSize = Math.min(Math.max(r * 0.22, 10), 14);
-          const sizeFontSize = Math.min(Math.max(r * 0.22, 11), 16);
-          const iconSize = Math.min(Math.max(r * 0.32, 14), 22);
 
           return (
             <g
               key={item.id}
               transform={`translate(${item.x}, ${item.y})`}
-              className="cursor-pointer group transition-all duration-150"
+              className="cursor-pointer group transition-opacity duration-150"
               onClick={() => onSelectNode(item)}
               onDoubleClick={() => {
                 if (item.is_dir) onDiveIn(item);
@@ -228,18 +244,15 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
               }}
               onMouseLeave={() => setHoveredNode(null)}
             >
-              {/* Outer pulsing ring when selected */}
               {isSelected && (
                 <circle
-                  r={r + 5}
+                  r={r + 4}
                   fill="none"
-                  stroke="#00f0ff"
-                  strokeWidth="2"
-                  strokeDasharray="4 4"
+                  stroke="rgba(10, 132, 255, 0.7)"
+                  strokeWidth="1.5"
                 />
               )}
 
-              {/* Main Sphere Bubble */}
               <circle
                 r={r}
                 fill={color.fill}
@@ -248,21 +261,89 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
                 className="transition-all duration-150 group-hover:brightness-125"
               />
 
-              {/* Bubble Content */}
-              {r >= 44 ? (
+              {r >= 46 ? (
                 <g className="pointer-events-none">
                   <text
                     x="0"
-                    y={-r * 0.34}
+                    y={-verticalOffset}
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fill="white"
                     fontSize={iconSize}
                     className="select-none"
                   >
-                    {item.is_dir ? "📁" : item.file_type === "video" ? "🎬" : item.file_type === "disk_image" ? "💿" : item.file_type === "archive" ? "📦" : item.file_type === "code" ? "⚡" : "📄"}
+                    {item.is_dir
+                      ? "📁"
+                      : item.file_type === "video"
+                      ? "🎬"
+                      : item.file_type === "disk_image"
+                      ? "💿"
+                      : item.file_type === "archive"
+                      ? "📦"
+                      : item.file_type === "code"
+                      ? "⚡"
+                      : "📄"}
                   </text>
 
+                  <text
+                    x="0"
+                    y={2}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill={color.textColor}
+                    fontSize={nameFontSize}
+                    fontWeight="500"
+                    fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
+                    className="select-none"
+                  >
+                    {truncatedName}
+                  </text>
+
+                  <text
+                    x="0"
+                    y={verticalOffset + 2}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill={color.sizeColor}
+                    fontSize={sizeFontSize}
+                    fontWeight="600"
+                    fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
+                    className="select-none"
+                  >
+                    {formattedSize}
+                  </text>
+                </g>
+              ) : r >= 20 ? (
+                <g className="pointer-events-none">
+                  <text
+                    x="0"
+                    y={-Math.min(r * 0.2, 6)}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill={color.textColor}
+                    fontSize={nameFontSize}
+                    fontWeight="500"
+                    fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
+                    className="select-none"
+                  >
+                    {truncatedName}
+                  </text>
+
+                  <text
+                    x="0"
+                    y={Math.min(r * 0.26, 8)}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill={color.sizeColor}
+                    fontSize={sizeFontSize}
+                    fontWeight="600"
+                    fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
+                    className="select-none"
+                  >
+                    {formattedSize}
+                  </text>
+                </g>
+              ) : r >= 13 ? (
+                <g className="pointer-events-none">
                   <text
                     x="0"
                     y={0}
@@ -270,80 +351,42 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
                     dominantBaseline="central"
                     fill={color.textColor}
                     fontSize={nameFontSize}
-                    fontFamily="VT323, monospace"
+                    fontWeight="500"
+                    fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
                     className="select-none"
                   >
                     {truncatedName}
                   </text>
-
-                  <text
-                    x="0"
-                    y={r * 0.34}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill={color.sizeColor}
-                    fontSize={sizeFontSize}
-                    fontWeight="bold"
-                    fontFamily="VT323, monospace"
-                    className="select-none"
-                  >
-                    {formattedSize}
-                  </text>
                 </g>
-              ) : (
-                <g className="pointer-events-none">
-                  <text
-                    x="0"
-                    y={-r * 0.22}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill={color.textColor}
-                    fontSize={Math.max(nameFontSize, 11)}
-                    fontFamily="VT323, monospace"
-                    className="select-none"
-                  >
-                    {truncatedName}
-                  </text>
-
-                  <text
-                    x="0"
-                    y={r * 0.26}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill={color.sizeColor}
-                    fontSize={Math.max(sizeFontSize, 12)}
-                    fontWeight="bold"
-                    fontFamily="VT323, monospace"
-                    className="select-none"
-                  >
-                    {formattedSize}
-                  </text>
-                </g>
-              )}
+              ) : null}
             </g>
           );
         })}
       </svg>
 
-      {/* Retro Pixel Tooltip on Hover */}
+      {/* macOS Popover Tooltip */}
       {hoveredNode && (
         <div
           style={{
-            left: Math.min(mousePos.x + 14, dimensions.width - 240),
+            left: Math.min(mousePos.x + 14, dimensions.width - 230),
             top: Math.max(mousePos.y - 45, 12),
           }}
-          className="absolute z-30 pointer-events-none p-2.5 border-2 border-[#2a3b50] bg-[#182230] text-[#e2f1f8] font-['VT323'] text-base shadow-[3px_3px_0_#06101a] min-w-[200px]"
+          className="absolute z-30 pointer-events-none px-3 py-2 rounded-[9px] border border-sky-200/[0.14] bg-[#131b2c]/95 backdrop-blur-md text-slate-100 shadow-[0_12px_32px_rgba(2,6,18,0.65)] min-w-[190px] max-w-[240px]"
         >
-          <div className="flex items-center gap-2 mb-1">
-            <span className="font-['Press_Start_2P'] text-[8px] text-[#00f0ff] uppercase">
-              {hoveredNode.is_dir ? "DIR" : hoveredNode.file_type}
+          <div className="flex items-center justify-between gap-2 mb-0.5">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[#64b5ff]">
+              {hoveredNode.is_dir ? "Folder" : hoveredNode.file_type}
             </span>
-            <span className="text-[#00ff88] font-bold">
+            <span className="text-[12px] font-semibold text-white/95 tabular-nums">
               {formatBytes(hoveredNode.size_bytes)}
             </span>
           </div>
-          <div className="text-sm font-mono text-[#e2f1f8] truncate">{hoveredNode.name}</div>
-          <div className="text-[10px] text-[#506882] font-mono truncate mt-0.5">{hoveredNode.path}</div>
+          <div className="text-[12px] font-medium text-white/90 truncate">
+            {hoveredNode.name}
+          </div>
+          <div className="text-[10.5px] text-white/40 font-mono truncate mt-0.5">
+            {hoveredNode.path}
+          </div>
         </div>
       )}
     </div>

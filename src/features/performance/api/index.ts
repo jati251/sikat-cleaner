@@ -1,9 +1,33 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { safeInvoke } from "@/services/tauriClient";
-import { MemoryStats, DiskStats } from "@/types";
+import { MemoryStats, DiskStats, SystemMonitorSnapshot } from "@/types";
 
 export const MEMORY_STATS_QUERY_KEY = ["memory-stats"] as const;
 export const DISK_STATS_QUERY_KEY = ["disk-stats"] as const;
+export const SYSTEM_MONITOR_QUERY_KEY = ["system-monitor"] as const;
+
+export function useSystemMonitorQuery() {
+  return useQuery({
+    queryKey: SYSTEM_MONITOR_QUERY_KEY,
+    queryFn: async () => {
+      return await safeInvoke<SystemMonitorSnapshot>("get_system_monitor");
+    },
+    refetchInterval: 2000,
+  });
+}
+
+export function useTerminateProcessMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (pid: number) => {
+      return await safeInvoke<string>("terminate_process", { pid });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: SYSTEM_MONITOR_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: MEMORY_STATS_QUERY_KEY });
+    },
+  });
+}
 
 export function useMemoryStatsQuery() {
   return useQuery({
@@ -21,7 +45,8 @@ export function useDiskStatsQuery() {
     queryFn: async () => {
       return await safeInvoke<DiskStats[]>("get_disk_stats");
     },
-    staleTime: 1000 * 60 * 2,
+    refetchInterval: 15_000, // Keep free space fresh every 15s
+    staleTime: 1000 * 10,
   });
 }
 
@@ -42,6 +67,34 @@ export function useFlushDnsMutation() {
   return useMutation({
     mutationFn: async () => {
       return await safeInvoke<string>("flush_dns_cache");
+    },
+  });
+}
+
+export function useRebuildQuickLookMutation() {
+  return useMutation({
+    mutationFn: async () => {
+      return await safeInvoke<string>("rebuild_quicklook_cache");
+    },
+  });
+}
+
+export function useClearFontCachesMutation() {
+  return useMutation({
+    mutationFn: async () => {
+      return await safeInvoke<string>("clear_font_caches");
+    },
+  });
+}
+
+export function useRestartFinderMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      return await safeInvoke<string>("restart_finder");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: DISK_STATS_QUERY_KEY });
     },
   });
 }
