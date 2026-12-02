@@ -42,6 +42,11 @@ const StartupItemsView = lazy(() =>
 const PerformanceView = lazy(() =>
   import("@/features/performance").then((m) => ({ default: m.PerformanceView }))
 );
+const OptimizeRepairView = lazy(() =>
+  import("@/features/optimize-repair").then((m) => ({
+    default: m.OptimizeRepairView,
+  }))
+);
 
 const SECTION_META: Record<
   NavSection,
@@ -87,9 +92,14 @@ const SECTION_META: Record<
     subtitle: "LaunchAgents & LaunchDaemons",
     aura: "radial-gradient(60% 45% at 50% 0%, rgba(56, 189, 248, 0.15) 0%, transparent 100%)",
   },
+  "optimize-repair": {
+    title: "Optimize & Repair",
+    subtitle: "Bottleneck audit, Lightweight Mode, macOS repairs & System Data X-Ray",
+    aura: "radial-gradient(60% 45% at 50% 0%, rgba(56, 189, 248, 0.16) 0%, rgba(52, 211, 153, 0.08) 55%, transparent 100%)",
+  },
   performance: {
     title: "System Monitor",
-    subtitle: "Live CPU, RAM, processes, network & maintenance",
+    subtitle: "Live CPU, RAM, app footprints, network & maintenance",
     aura: "radial-gradient(60% 45% at 50% 0%, rgba(52, 211, 153, 0.14) 0%, transparent 100%)",
   },
 };
@@ -215,6 +225,7 @@ export const AppLayout: React.FC = () => {
                 {currentSection === "space-lens" && <SpaceLensView />}
                 {currentSection === "app-manager" && <AppManagerView />}
                 {currentSection === "startup-items" && <StartupItemsView />}
+                {currentSection === "optimize-repair" && <OptimizeRepairView />}
                 {currentSection === "performance" && <PerformanceView />}
               </motion.div>
             </AnimatePresence>

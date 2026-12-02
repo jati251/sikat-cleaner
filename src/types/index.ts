@@ -7,6 +7,7 @@ export type NavSection =
   | "space-lens"
   | "app-manager"
   | "performance"
+  | "optimize-repair"
   | "startup-items";
 
 export interface CleanItem {
@@ -278,4 +279,20 @@ export interface ShellProfileReport {
   duplicate_path_count: number;
   can_auto_optimize: boolean;
   has_backup: boolean;
+}
+
+export interface SystemDataXray {
+  apfs_snapshots: string[];
+  swap_vm_bytes: number;
+  var_folders_bytes: number;
+  system_assets_bytes: number;
+  system_logs_bytes: number;
+  total_accounted_bytes: number;
+}
+
+export interface RepairActionResult {
+  success: boolean;
+  title: string;
+  summary: string;
+  details: string[];
 }

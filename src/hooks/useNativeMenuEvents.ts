@@ -18,6 +18,7 @@ const VALID_SECTIONS = new Set<NavSection>([
   "app-manager",
   "startup-items",
   "performance",
+  "optimize-repair",
 ]);
 
 /**

@@ -298,3 +298,21 @@ pub struct ShellProfileReport {
     pub can_auto_optimize: bool,
     pub has_backup: bool,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemDataXray {
+    pub apfs_snapshots: Vec<String>,
+    pub swap_vm_bytes: u64,
+    pub var_folders_bytes: u64,
+    pub system_assets_bytes: u64,
+    pub system_logs_bytes: u64,
+    pub total_accounted_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepairActionResult {
+    pub success: bool,
+    pub title: String,
+    pub summary: String,
+    pub details: Vec<String>,
+}

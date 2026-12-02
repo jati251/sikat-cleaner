@@ -11,9 +11,8 @@ import {
   useRestartFinderMutation,
   useTerminateProcessMutation,
 } from "../api";
-import { OptimizerPanel } from "./OptimizerPanel";
+import { useAppStore } from "@/stores/useAppStore";
 import { ViewHeader } from "@/components/ui/ViewHeader";
-import { CategoryTabs } from "@/components/ui/CategoryTabs";
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Badge } from "@/components/ui/Badge";
@@ -37,6 +36,7 @@ import {
   Server,
   XCircle,
   Search,
+  Wrench,
 } from "lucide-react";
 
 const MAX_HISTORY = 30;
@@ -97,6 +97,7 @@ export const PerformanceView: React.FC = () => {
     error: monitorError,
     isLoading: isMonitorLoading,
   } = useSystemMonitorQuery();
+  const setSection = useAppStore((s) => s.setSection);
   const { data: fallbackMemStats } = useMemoryStatsQuery();
   const { data: diskStats = [] } = useDiskStatsQuery();
   const { data: auditPreview } = useBottleneckAuditQuery(true);
@@ -107,7 +108,6 @@ export const PerformanceView: React.FC = () => {
   const restartFinderMutation = useRestartFinderMutation();
   const terminateMutation = useTerminateProcessMutation();
 
-  const [activeTab, setActiveTab] = React.useState<"monitor" | "optimizer">("monitor");
   const [consumerView, setConsumerView] = React.useState<"apps" | "processes">("apps");
   const [completedTask, setCompletedTask] = React.useState<string | null>(null);
   const [statusBanner, setStatusBanner] = React.useState<{
@@ -240,18 +240,6 @@ export const PerformanceView: React.FC = () => {
       .slice(0, 12);
   }, [monitor?.top_apps, procSort, procSearch]);
 
-  const sectionTabs = React.useMemo(
-    () => [
-      { id: "monitor", label: "Live Monitor" },
-      {
-        id: "optimizer",
-        label: "Bottleneck Doctor & Optimizer",
-        count: auditPreview?.issues.length,
-      },
-    ],
-    [auditPreview?.issues.length]
-  );
-
   return (
     <div className="h-full flex flex-col px-5 py-4 space-y-4 overflow-y-auto mac-scroll relative">
       <OperationProgressModal
@@ -273,28 +261,30 @@ export const PerformanceView: React.FC = () => {
         icon={Activity}
         iconColor="text-[#30d158]"
         iconBg="bg-[#30d158]/12 border-[#30d158]/20"
-        title="System Monitor & Optimizer"
-        description="Real-time CPU, RAM, app footprints, bottleneck audit, and Lightweight Mode tweaks."
+        title="System Monitor & Maintenance"
+        description="Real-time CPU, RAM, app footprints, network throughput, and quick maintenance."
         actions={
-          <Badge variant="emerald">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#30d158] animate-pulse" />
-            Live 2s
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setSection("optimize-repair")}
+            >
+              <Wrench className="h-3.5 w-3.5 text-[#38bdf8]" />
+              Optimize & Repair
+              {auditPreview && auditPreview.issues.length > 0 && (
+                <Badge variant="amber" className="ml-0.5">
+                  {auditPreview.issues.length}
+                </Badge>
+              )}
+            </Button>
+            <Badge variant="emerald">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#30d158] animate-pulse" />
+              Live 2s
+            </Badge>
+          </div>
         }
       />
-
-      <div className="flex-shrink-0">
-        <CategoryTabs
-          tabs={sectionTabs}
-          activeTab={activeTab}
-          onChange={(id) => setActiveTab(id as "monitor" | "optimizer")}
-        />
-      </div>
-
-      {activeTab === "optimizer" ? (
-        <OptimizerPanel />
-      ) : (
-        <>
 
       {monitorError && (
         <ErrorBanner
@@ -856,8 +846,6 @@ export const PerformanceView: React.FC = () => {
           </div>
         </div>
       </div>
-        </>
-      )}
     </div>
   );
 };

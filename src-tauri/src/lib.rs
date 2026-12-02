@@ -4,8 +4,8 @@ pub mod models;
 use models::{
     AppItem, BackgroundExtensionItem, BrewServiceItem, CleanItem, CleanResult, DiskStats,
     DuplicateScanSummary, LargeFileItem, LensFolderResponse, LightweightTweaksState,
-    MacOptimizationReport, MemoryStats, RuntimeVersionItem, ScanSummary, ShellProfileReport,
-    StartupItem, SystemMonitorSnapshot,
+    MacOptimizationReport, MemoryStats, RepairActionResult, RuntimeVersionItem, ScanSummary,
+    ShellProfileReport, StartupItem, SystemDataXray, SystemMonitorSnapshot,
 };
 use tauri::{
     menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder},
@@ -220,6 +220,46 @@ async fn restore_shell_profile() -> Result<ShellProfileReport, String> {
 }
 
 #[tauri::command]
+async fn scan_system_data_xray() -> Result<SystemDataXray, String> {
+    run_blocking(cleaner::repair::scan_system_data_xray).await
+}
+
+#[tauri::command]
+async fn thin_apfs_snapshots() -> Result<RepairActionResult, String> {
+    run_blocking(cleaner::repair::thin_apfs_snapshots).await?
+}
+
+#[tauri::command]
+async fn rebuild_launch_services() -> Result<RepairActionResult, String> {
+    run_blocking(cleaner::repair::rebuild_launch_services).await?
+}
+
+#[tauri::command]
+async fn rebuild_spotlight_index() -> Result<RepairActionResult, String> {
+    run_blocking(cleaner::repair::rebuild_spotlight_index).await?
+}
+
+#[tauri::command]
+async fn restart_core_audio() -> Result<RepairActionResult, String> {
+    run_blocking(cleaner::repair::restart_core_audio).await?
+}
+
+#[tauri::command]
+async fn restart_bluetooth() -> Result<RepairActionResult, String> {
+    run_blocking(cleaner::repair::restart_bluetooth).await?
+}
+
+#[tauri::command]
+async fn verify_boot_disk() -> Result<RepairActionResult, String> {
+    run_blocking(cleaner::repair::verify_boot_disk).await?
+}
+
+#[tauri::command]
+async fn run_safe_repair_bundle() -> Result<RepairActionResult, String> {
+    run_blocking(cleaner::repair::run_safe_repair_bundle).await
+}
+
+#[tauri::command]
 async fn run_smart_scan() -> Result<ScanSummary, String> {
     run_blocking(cleaner::run_smart_scan).await
 }
@@ -250,7 +290,7 @@ fn build_app_menu<R: tauri::Runtime>(
     let about_meta = AboutMetadata {
         name: Some("Sikat Cleaner".into()),
         version: Some(app.package_info().version.to_string()),
-        comments: Some("Fast, free native macOS system cleaner & storage utility.".into()),
+        comments: Some("Clean, optimize, and repair macOS — fast, free native utility.".into()),
         ..Default::default()
     };
 
@@ -338,6 +378,9 @@ fn build_app_menu<R: tauri::Runtime>(
     let nav_perf = MenuItemBuilder::with_id("nav-performance", "System Monitor")
         .accelerator("CmdOrCtrl+9")
         .build(app)?;
+    let nav_opt = MenuItemBuilder::with_id("nav-optimize-repair", "Optimize & Repair")
+        .accelerator("CmdOrCtrl+0")
+        .build(app)?;
 
     let view_submenu = SubmenuBuilder::new(app, "View")
         .item(&nav_smart)
@@ -349,6 +392,7 @@ fn build_app_menu<R: tauri::Runtime>(
         .item(&nav_apps)
         .item(&nav_startup)
         .item(&nav_perf)
+        .item(&nav_opt)
         .separator()
         .item(&PredefinedMenuItem::fullscreen(app, None)?)
         .build()?;
@@ -427,6 +471,9 @@ pub fn run() {
                 "nav-performance" => {
                     let _ = app.emit("menu:navigate", "performance");
                 }
+                "nav-optimize-repair" => {
+                    let _ = app.emit("menu:navigate", "optimize-repair");
+                }
                 "action-smart-scan" => {
                     let _ = app.emit("menu:navigate", "smart-scan");
                     let _ = app.emit("menu:run-smart-scan", ());
@@ -493,6 +540,14 @@ pub fn run() {
             analyze_shell_profile,
             optimize_shell_profile,
             restore_shell_profile,
+            scan_system_data_xray,
+            thin_apfs_snapshots,
+            rebuild_launch_services,
+            rebuild_spotlight_index,
+            restart_core_audio,
+            restart_bluetooth,
+            verify_boot_disk,
+            run_safe_repair_bundle,
             run_smart_scan,
             clean_items,
             reveal_in_finder,

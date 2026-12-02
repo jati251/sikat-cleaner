@@ -532,19 +532,24 @@ pub fn scan_developer_junk() -> ScanSummary {
 
     items.extend(static_items);
 
-    // 4. Orphaned system-wide CoreSimulator when Xcode is NOT installed
-    let sys_coresim = Path::new("/Library/Developer/CoreSimulator");
-    if sys_coresim.exists() && !Path::new("/Applications/Xcode.app").exists() {
-        let size = get_path_size(sys_coresim);
+    // 4. System-wide CoreSimulator dyld caches (/Library/Developer/CoreSimulator/Caches)
+    let sys_coresim_caches = Path::new("/Library/Developer/CoreSimulator/Caches");
+    if sys_coresim_caches.exists() {
+        let size = get_path_size(sys_coresim_caches);
         if size > 10 * 1024 * 1024 {
+            let no_xcode = !Path::new("/Applications/Xcode.app").exists();
             items.push(CleanItem {
-                id: "orphan-system-coresimulator".to_string(),
-                title: "Orphaned iOS Simulator Runtimes (No Xcode)".to_string(),
+                id: "system-coresimulator-caches".to_string(),
+                title: if no_xcode {
+                    "Orphaned iOS Simulator Caches (No Xcode)".to_string()
+                } else {
+                    "System iOS Simulator dyld Caches".to_string()
+                },
                 category: "Xcode Junk".to_string(),
-                path: sys_coresim.to_string_lossy().to_string(),
+                path: sys_coresim_caches.to_string_lossy().to_string(),
                 size_bytes: size,
-                is_safe_to_delete: false, // Requires review/admin privileges
-                description: "Leftover CoreSimulator images in /Library/Developer without Xcode.app installed".to_string(),
+                is_safe_to_delete: no_xcode,
+                description: "Cached CoreSimulator dyld images in /Library/Developer/CoreSimulator/Caches (prompts for admin)".to_string(),
                 icon: Some("smartphone".to_string()),
             });
         }

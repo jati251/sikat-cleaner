@@ -18,6 +18,7 @@ import {
   Package,
   Rocket,
   Activity,
+  Wrench,
   ArrowUpCircle,
 } from "lucide-react";
 
@@ -104,6 +105,13 @@ const NAV_GROUPS: { groupName: string; items: NavItem[] }[] = [
   {
     groupName: "System",
     items: [
+      {
+        id: "optimize-repair",
+        label: "Optimize & Repair",
+        icon: Wrench,
+        iconColor: "text-sky-300",
+        iconBg: "bg-sky-400/15 border-sky-300/25",
+      },
       {
         id: "performance",
         label: "System Monitor",

@@ -268,13 +268,61 @@ pub fn empty_dir_contents(dir: &Path) -> Result<(), String> {
     }
 }
 
-fn direct_delete(path: &Path) -> Result<(), String> {
-    if path.is_symlink() {
-        fs::remove_file(path).map_err(|e| e.to_string())
-    } else if path.is_dir() {
-        fs::remove_dir_all(path).map_err(|e| e.to_string())
+fn is_admin_cleanable_system_cache(path: &Path) -> bool {
+    let allowed_roots = [
+        Path::new("/Library/Developer/CoreSimulator/Caches"),
+        Path::new("/Library/Caches"),
+        Path::new("/Library/Logs/DiagnosticReports"),
+    ];
+    allowed_roots
+        .iter()
+        .any(|root| path == *root || path.starts_with(root))
+}
+
+fn delete_with_admin_privileges(path: &Path) -> Result<(), String> {
+    let path_str = path.to_string_lossy();
+    let quoted = format!("'{}'", path_str.replace('\'', "'\\''"));
+    let cmd = format!("/bin/rm -rf {}", quoted);
+    let escaped = cmd.replace('\\', "\\\\").replace('"', "\\\"");
+    let script = format!(
+        "do shell script \"{}\" with administrator privileges",
+        escaped
+    );
+    let out = Command::new("/usr/bin/osascript")
+        .args(["-e", &script])
+        .output()
+        .map_err(|e| format!("Failed to request administrator privileges: {}", e))?;
+
+    if out.status.success() {
+        Ok(())
     } else {
-        fs::remove_file(path).map_err(|e| e.to_string())
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(if stderr.is_empty() {
+            "Administrator authorization was canceled or failed.".to_string()
+        } else {
+            stderr
+        })
+    }
+}
+
+fn direct_delete(path: &Path) -> Result<(), String> {
+    let res = if path.is_symlink() {
+        fs::remove_file(path)
+    } else if path.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+
+    match res {
+        Ok(()) => Ok(()),
+        Err(e)
+            if (e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(1))
+                && is_admin_cleanable_system_cache(path) =>
+        {
+            delete_with_admin_privileges(path)
+        }
+        Err(e) => Err(e.to_string()),
     }
 }
 

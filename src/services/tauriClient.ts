@@ -1031,6 +1031,30 @@ function getMockDataForCommand<T>(cmd: string, _args?: Record<string, unknown>):
         has_backup: cmd === "optimize_shell_profile",
       } as unknown as T;
 
+    case "scan_system_data_xray":
+      return {
+        apfs_snapshots: ["com.apple.TimeMachine.2026-12-01-120000.local"],
+        swap_vm_bytes: 2147483648,
+        var_folders_bytes: 3221225472,
+        system_assets_bytes: 13958643712,
+        system_logs_bytes: 124780544,
+        total_accounted_bytes: 19452133376,
+      } as unknown as T;
+
+    case "thin_apfs_snapshots":
+    case "rebuild_launch_services":
+    case "rebuild_spotlight_index":
+    case "restart_core_audio":
+    case "restart_bluetooth":
+    case "verify_boot_disk":
+    case "run_safe_repair_bundle":
+      return {
+        success: true,
+        title: cmd,
+        summary: "Repair action completed successfully.",
+        details: ["Completed without errors."],
+      } as unknown as T;
+
     default:
       return {} as T;
   }
