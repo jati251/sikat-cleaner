@@ -1,15 +1,19 @@
 import React from "react";
 import {
   useDeveloperJunkQuery,
-  useScanProjectArtifactsMutation,
+  useDevWorkspacesQuery,
+  useProjectBuildsQuery,
   useRuntimeVersionsQuery,
   useShellProfileQuery,
+  PROJECT_BUILDS_QUERY_KEY,
+  DEVELOPER_JUNK_QUERY_KEY,
 } from "../api";
 import { RuntimeVersionsPanel } from "./RuntimeVersionsPanel";
 import { ShellProfilerPanel } from "./ShellProfilerPanel";
 import { useCleanMutation } from "@/features/smart-scan/api";
 import { useAppStore } from "@/stores/useAppStore";
 import { useItemSelection } from "@/hooks/useItemSelection";
+import { useQueryClient } from "@tanstack/react-query";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { CategoryTabs } from "@/components/ui/CategoryTabs";
 import { CleanItemList } from "@/components/ui/CleanItemList";
@@ -25,44 +29,82 @@ import { CleanItem } from "@/types";
 
 const ARTIFACT_OPTIONS = [
   { id: "node_modules", label: "node_modules" },
-  { id: "target", label: "Rust target" },
+  { id: "target", label: "target (Rust/Maven)" },
   { id: ".next", label: ".next" },
-  { id: ".venv", label: "Python .venv" },
+  { id: "build", label: "build" },
   { id: "dist", label: "dist" },
+  { id: "out", label: "out" },
+  { id: ".venv", label: ".venv" },
+  { id: "Pods", label: "Pods" },
+  { id: ".gradle", label: ".gradle" },
+  { id: ".nuxt", label: ".nuxt" },
+  { id: ".turbo", label: ".turbo" },
+  { id: "__pycache__", label: "__pycache__" },
 ] as const;
 
 export const DeveloperJunkView: React.FC = () => {
-  const [sectionTab, setSectionTab] = React.useState<"caches" | "runtimes" | "shell">("caches");
+  const queryClient = useQueryClient();
+  const [sectionTab, setSectionTab] = React.useState<
+    "caches" | "runtimes" | "shell"
+  >("caches");
   const {
     data: summary,
     isLoading,
     refetch,
     isRefetching,
   } = useDeveloperJunkQuery();
+  const { data: detectedWorkspaces = [] } = useDevWorkspacesQuery();
   const { data: runtimes = [] } = useRuntimeVersionsQuery(true);
   const { data: shellProfile } = useShellProfileQuery(sectionTab === "shell");
   const cleanMutation = useCleanMutation();
-  const scanArtifactsMutation = useScanProjectArtifactsMutation();
   const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
 
   const [activeCategory, setActiveCategory] = React.useState<string>("all");
-  const [projectDirInput, setProjectDirInput] = React.useState<string>("");
+  const [customDirInput, setCustomDirInput] = React.useState<string>("");
+  const [selectedWorkspace, setSelectedWorkspace] = React.useState<string | null>(
+    null
+  );
   const [selectedArtifacts, setSelectedArtifacts] = React.useState<string[]>([
     "node_modules",
     "target",
     ".next",
+    "build",
+    "dist",
+    ".venv",
+    "Pods",
   ]);
-  const [extraNodeItems, setExtraNodeItems] = React.useState<CleanItem[]>([]);
   const [statusMessage, setStatusMessage] = React.useState<{
     text: string;
     variant: "danger" | "warn";
   } | null>(null);
 
-  const defaultItems = React.useMemo(() => summary?.items ?? [], [summary]);
-  const allItems = React.useMemo(
-    () => [...defaultItems, ...extraNodeItems],
-    [defaultItems, extraNodeItems]
+  // Derived active workspace: explicit user pick, or first auto-detected workspace (e.g. ~/CODE)
+  const activeWorkspace = selectedWorkspace ?? detectedWorkspaces[0] ?? undefined;
+
+  const {
+    data: projectArtifacts = [],
+    isLoading: isProjectLoading,
+    isFetching: isProjectFetching,
+    refetch: refetchProjects,
+    error: projectError,
+  } = useProjectBuildsQuery(
+    activeWorkspace,
+    selectedArtifacts,
+    sectionTab === "caches"
   );
+
+  const defaultItems = React.useMemo(() => summary?.items ?? [], [summary]);
+  const allItems = React.useMemo(() => {
+    const seen = new Set<string>();
+    const merged: CleanItem[] = [];
+    for (const item of [...projectArtifacts, ...defaultItems]) {
+      if (!seen.has(item.path)) {
+        seen.add(item.path);
+        merged.push(item);
+      }
+    }
+    return merged.sort((a, b) => b.size_bytes - a.size_bytes);
+  }, [defaultItems, projectArtifacts]);
 
   const filteredItems = React.useMemo(() => {
     if (activeCategory === "all") return allItems;
@@ -95,7 +137,7 @@ export const DeveloperJunkView: React.FC = () => {
 
   const primaryTabs = React.useMemo(
     () => [
-      { id: "caches", label: "Caches & Artifacts", count: allItems.length },
+      { id: "caches", label: "Caches & Project Builds", count: allItems.length },
       { id: "runtimes", label: "Runtime Versions", count: runtimes.length },
       {
         id: "shell",
@@ -116,29 +158,18 @@ export const DeveloperJunkView: React.FC = () => {
     );
   };
 
-  const handleScanProjectArtifacts = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const target = projectDirInput.trim();
+  const handleScanCustomPath = (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = customDirInput.trim();
     if (!target) return;
     setStatusMessage(null);
-    try {
-      const results = await scanArtifactsMutation.mutateAsync({
-        rootPath: target,
-        artifactNames: selectedArtifacts,
-      });
-      setExtraNodeItems(results);
-      if (results.length === 0) {
-        setStatusMessage({
-          text: `No matching build artifacts (> 1 MB) found under "${target}".`,
-          variant: "warn",
-        });
-      }
-    } catch (err) {
-      setStatusMessage({
-        text: `Project artifacts scan failed: ${String(err)}`,
-        variant: "danger",
-      });
-    }
+    setSelectedWorkspace(target);
+  };
+
+  const handleRescanAll = () => {
+    setStatusMessage(null);
+    void refetch();
+    void refetchProjects();
   };
 
   const handleCleanSelected = async () => {
@@ -155,16 +186,6 @@ export const DeveloperJunkView: React.FC = () => {
         useTrash: false,
       });
 
-      const failedPaths = new Set(
-        res.failed_items.map((entry) => entry.split(":")[0]?.trim())
-      );
-      const deletedPathSet = new Set(
-        selectedPaths.filter((p) => !failedPaths.has(p))
-      );
-      setExtraNodeItems((prev) =>
-        prev.filter((item) => !deletedPathSet.has(item.path))
-      );
-
       clearAll();
       if (res.reclaimed_bytes > 0) {
         setLastReclaimed(res.reclaimed_bytes);
@@ -175,6 +196,8 @@ export const DeveloperJunkView: React.FC = () => {
           variant: "warn",
         });
       }
+      await queryClient.invalidateQueries({ queryKey: PROJECT_BUILDS_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: DEVELOPER_JUNK_QUERY_KEY });
     } catch (err) {
       setStatusMessage({
         text: `Cleanup error: ${String(err)}`,
@@ -185,12 +208,12 @@ export const DeveloperJunkView: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col px-5 py-4 space-y-3.5 overflow-hidden relative">
-      <TopProgressBar isLoading={isRefetching || scanArtifactsMutation.isPending} />
+      <TopProgressBar isLoading={isRefetching || isProjectFetching} />
 
       <OperationProgressModal
         isOpen={cleanMutation.isPending}
         title="Cleaning Developer Artifacts"
-        stage="Removing Xcode build outputs, DerivedData, and package caches…"
+        stage="Removing build folders, node_modules, target outputs, and package caches…"
         indeterminate={true}
         subdetail={`${selectedCount} items (${formatBytes(totalSelectedBytes)})`}
       />
@@ -200,15 +223,15 @@ export const DeveloperJunkView: React.FC = () => {
         iconColor="text-[#bf5af2]"
         iconBg="bg-[#bf5af2]/12 border-[#bf5af2]/20"
         title="Developer Artifacts & Runtimes"
-        description="Clean Xcode, AI/MCP caches, project builds, old NVM/Rustup/SDKMAN versions, and optimize ~/.zshrc."
+        description="Auto-scans project builds (node_modules, target, build, .next), AI/MCP caches, runtimes, and ~/.zshrc."
         actions={
           sectionTab === "caches" ? (
             <>
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => refetch()}
-                isLoading={isLoading || isRefetching}
+                onClick={handleRescanAll}
+                isLoading={isLoading || isRefetching || isProjectFetching}
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Rescan
@@ -247,126 +270,161 @@ export const DeveloperJunkView: React.FC = () => {
         </div>
       ) : (
         <>
+          {(statusMessage || projectError) && (
+            <ErrorBanner
+              message={statusMessage?.text ?? `Workspace scan error: ${String(projectError)}`}
+              variant={statusMessage?.variant ?? "warn"}
+              onDismiss={() => setStatusMessage(null)}
+            />
+          )}
 
-      {statusMessage && (
-        <ErrorBanner
-          message={statusMessage.text}
-          variant={statusMessage.variant}
-          onDismiss={() => setStatusMessage(null)}
-        />
-      )}
+          {/* Auto-Detected Workspaces & Project Build Artifact Scanner */}
+          <div className="mac-card px-3.5 py-2.5 flex flex-col gap-2.5 flex-shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-7 w-7 rounded-[7px] bg-[#bf5af2]/12 border border-[#bf5af2]/20 text-[#bf5af2] flex items-center justify-center flex-shrink-0">
+                  <FolderSearch className="h-3.5 w-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-[12.5px] font-medium text-white/90 leading-tight">
+                    Project Build Artifacts{" "}
+                    {activeWorkspace && (
+                      <span className="text-[#d896ff] font-mono text-[11.5px]">
+                        ({activeWorkspace})
+                      </span>
+                    )}
+                  </h4>
+                  <p className="text-[11.5px] text-white/45 truncate">
+                    Auto-detected workspace · scans up to 7 levels deep for safe build outputs
+                  </p>
+                </div>
+              </div>
 
-      {/* Compact Project Artifacts Scanner Toolbar Card */}
-      <div className="mac-card px-3.5 py-2.5 flex flex-col gap-2.5 flex-shrink-0">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-7 w-7 rounded-[7px] bg-[#bf5af2]/12 border border-[#bf5af2]/20 text-[#bf5af2] flex items-center justify-center flex-shrink-0">
-              <FolderSearch className="h-3.5 w-3.5" />
-            </div>
-            <div className="min-w-0">
-              <h4 className="text-[12.5px] font-medium text-white/90 leading-tight">
-                Scan Project Build Artifacts
-              </h4>
-              <p className="text-[11.5px] text-white/45 truncate">
-                Enter a workspace root path such as ~/Projects or ~/Code
-              </p>
-            </div>
-          </div>
-
-          <form
-            onSubmit={handleScanProjectArtifacts}
-            className="flex items-center gap-2 flex-1 max-w-sm"
-          >
-            <div className="relative flex-1">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/35 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="~/Projects"
-                value={projectDirInput}
-                onChange={(e) => setProjectDirInput(e.target.value)}
-                className="w-full h-7 bg-black/25 border border-white/[0.1] rounded-[7px] pl-8 pr-2.5 text-[12px] font-mono text-white/90 placeholder-white/30 focus:outline-none focus:border-[#0a84ff]"
-              />
-            </div>
-            <Button
-              type="submit"
-              variant="secondary"
-              size="sm"
-              isLoading={scanArtifactsMutation.isPending}
-              disabled={!projectDirInput.trim()}
-            >
-              Scan
-            </Button>
-          </form>
-        </div>
-
-        <div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-white/[0.06]">
-          <span className="text-[11px] text-white/40 mr-1">Targets:</span>
-          {ARTIFACT_OPTIONS.map((opt) => {
-            const active = selectedArtifacts.includes(opt.id);
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => toggleArtifactType(opt.id)}
-                className={`px-2 py-0.5 rounded-[6px] text-[11px] font-mono border cursor-pointer transition-colors ${
-                  active
-                    ? "bg-[#bf5af2]/18 border-[#bf5af2]/45 text-[#d896ff]"
-                    : "bg-white/[0.03] border-white/[0.08] text-white/50 hover:text-white/80"
-                }`}
+              <form
+                onSubmit={handleScanCustomPath}
+                className="flex items-center gap-2 flex-1 max-w-sm"
               >
-                {active ? "✓ " : ""}
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {scanArtifactsMutation.isPending && (
-          <div className="w-full pt-2 border-t border-white/[0.07]">
-            <div className="flex items-center justify-between text-[11.5px] text-white/60 mb-1.5">
-              <span>Traversing directory for project build artifacts…</span>
-              <span>Scanning</span>
+                <div className="relative flex-1">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/35 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder={activeWorkspace ?? "~/CODE or ~/Projects"}
+                    value={customDirInput}
+                    onChange={(e) => setCustomDirInput(e.target.value)}
+                    className="w-full h-7 bg-black/25 border border-white/[0.1] rounded-[7px] pl-8 pr-2.5 text-[12px] font-mono text-white/90 placeholder-white/30 focus:outline-none focus:border-[#0a84ff]"
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  size="sm"
+                  isLoading={isProjectFetching}
+                  disabled={!customDirInput.trim()}
+                >
+                  Scan
+                </Button>
+              </form>
             </div>
-            <ProgressBar indeterminate color="purple" size="xs" />
+
+            {/* Detected Workspace Quick-Pills */}
+            {detectedWorkspaces.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] text-white/40 mr-0.5">Workspaces:</span>
+                {detectedWorkspaces.map((ws) => {
+                  const isCurrent = activeWorkspace === ws;
+                  const shortLabel = ws.replace(/^\/Users\/[^/]+/, "~");
+                  return (
+                    <button
+                      key={ws}
+                      type="button"
+                      onClick={() => {
+                        setSelectedWorkspace(ws);
+                        setCustomDirInput("");
+                      }}
+                      className={`px-2 py-0.5 rounded-[6px] text-[11px] font-mono border cursor-pointer transition-colors ${
+                        isCurrent
+                          ? "bg-[#0a84ff]/20 border-[#0a84ff]/45 text-[#7dd3fc]"
+                          : "bg-white/[0.03] border-white/[0.08] text-white/55 hover:text-white/85"
+                      }`}
+                    >
+                      {shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Target Chips */}
+            <div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-white/[0.06]">
+              <span className="text-[11px] text-white/40 mr-1">Targets:</span>
+              {ARTIFACT_OPTIONS.map((opt) => {
+                const active = selectedArtifacts.includes(opt.id);
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => toggleArtifactType(opt.id)}
+                    className={`px-2 py-0.5 rounded-[6px] text-[11px] font-mono border cursor-pointer transition-colors ${
+                      active
+                        ? "bg-[#bf5af2]/18 border-[#bf5af2]/45 text-[#d896ff]"
+                        : "bg-white/[0.03] border-white/[0.08] text-white/50 hover:text-white/80"
+                    }`}
+                  >
+                    {active ? "✓ " : ""}
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {isProjectFetching && (
+              <div className="w-full pt-2 border-t border-white/[0.07]">
+                <div className="flex items-center justify-between text-[11.5px] text-white/60 mb-1.5">
+                  <span>
+                    Scanning {activeWorkspace} for {selectedArtifacts.join(", ")}…
+                  </span>
+                  <span>Scanning</span>
+                </div>
+                <ProgressBar indeterminate color="purple" size="xs" />
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      <div className="flex items-center justify-between flex-shrink-0">
-        <CategoryTabs
-          tabs={categories}
-          activeTab={activeCategory}
-          onChange={setActiveCategory}
-        />
-      </div>
+          <div className="flex items-center justify-between flex-shrink-0">
+            <CategoryTabs
+              tabs={categories}
+              activeTab={activeCategory}
+              onChange={setActiveCategory}
+            />
+          </div>
 
-      <div className="flex-1 overflow-y-auto mac-scroll pb-2">
-        {isLoading || isRefetching ? (
-          <LoadingState
-            title="Scanning Developer Environments"
-            label="Inspecting Xcode DerivedData, AI/MCP caches, Cargo, and package registries…"
-            stages={[
-              "Inspecting Xcode DerivedData, Archives & ModuleCache…",
-              "Analyzing iOS & Android SDK artifacts…",
-              "Scanning AI & MCP tool caches (Codex, Codeium, Sonar, DevTools MCP)…",
-              "Checking NPM, Yarn, Pnpm, Bun & Cargo registries…",
-              "Calculating recoverable developer storage…",
-            ]}
-          />
-        ) : (
-          <CleanItemList
-            items={filteredItems}
-            selectedIds={selectedIds}
-            onToggleItem={toggleItem}
-            onSelectAll={selectAll}
-            onClearAll={clearAll}
-            totalBytes={filteredTotalBytes}
-            badgeVariant="purple"
-            emptyTitle="Dev Caches Clean"
-            emptyDescription="No Xcode, AI tooling, or package manager caches are currently taking up space."
-          />
-        )}
-      </div>
+          <div className="flex-1 overflow-y-auto mac-scroll pb-2">
+            {isLoading || (isProjectLoading && allItems.length === 0) ? (
+              <LoadingState
+                title="Scanning Developer Environments & Project Builds"
+                label="Inspecting workspace build folders (node_modules, target, build, .next) and package caches…"
+                stages={[
+                  "Auto-detecting code workspaces (~/CODE, ~/Projects)…",
+                  "Scanning node_modules, Rust target, .next, build & dist outputs…",
+                  "Scanning AI & MCP tool caches (Codex, Codeium, Sonar, DevTools MCP)…",
+                  "Checking NPM, Yarn, Pnpm, Bun & Cargo registries…",
+                  "Calculating recoverable developer storage…",
+                ]}
+              />
+            ) : (
+              <CleanItemList
+                items={filteredItems}
+                selectedIds={selectedIds}
+                onToggleItem={toggleItem}
+                onSelectAll={selectAll}
+                onClearAll={clearAll}
+                totalBytes={filteredTotalBytes}
+                badgeVariant="purple"
+                emptyTitle="Dev Caches & Project Builds Clean"
+                emptyDescription="No build artifacts or package manager caches are currently taking up space."
+              />
+            )}
+          </div>
         </>
       )}
     </div>

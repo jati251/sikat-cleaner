@@ -44,6 +44,8 @@ export default defineConfig(() => ({
     },
   },
   build: {
+    sourcemap: false,
+    target: "safari17",
     rollupOptions: {
       output: {
         manualChunks(id) {

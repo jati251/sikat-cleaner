@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { revealInFinder } from "@/services/tauriClient";
+import { toast } from "@/stores/useToastStore";
 import {
   Zap,
   RotateCcw,
@@ -37,11 +38,12 @@ export const ShellProfilerPanel: React.FC = () => {
     setSuccessMsg(null);
     try {
       const updated = await optimizeMutation.mutateAsync();
-      setSuccessMsg(
-        `Optimized ~/.zshrc (backup saved at ~/.zshrc.sikat-backup). New startup time: ${updated.startup_ms} ms.`
-      );
+      const msg = `Optimized ~/.zshrc (backup saved at ~/.zshrc.sikat-backup). New startup time: ${updated.startup_ms} ms.`;
+      setSuccessMsg(msg);
+      toast.success("~/.zshrc Optimized", `Startup time is now ${updated.startup_ms} ms.`);
     } catch (e) {
       setErrorMsg(`Shell optimization failed: ${String(e)}`);
+      toast.error("Shell Optimization Failed", String(e));
     }
   };
 
@@ -50,11 +52,12 @@ export const ShellProfilerPanel: React.FC = () => {
     setSuccessMsg(null);
     try {
       const restored = await restoreMutation.mutateAsync();
-      setSuccessMsg(
-        `Restored original ~/.zshrc from backup. Startup time: ${restored.startup_ms} ms.`
-      );
+      const msg = `Restored original ~/.zshrc from backup. Startup time: ${restored.startup_ms} ms.`;
+      setSuccessMsg(msg);
+      toast.info("~/.zshrc Restored", "Original backup restored.");
     } catch (e) {
       setErrorMsg(`Restore failed: ${String(e)}`);
+      toast.error("Restore Failed", String(e));
     }
   };
 

@@ -1,4 +1,6 @@
-use crate::cleaner::disk_util::{extract_plist_string_from_xml, get_path_size, read_plist_as_xml};
+use crate::cleaner::disk_util::{
+    extract_plist_string_from_xml, get_path_size, read_plist_as_xml, run_admin_shell,
+};
 use crate::cleaner::startup::{scan_background_extensions, scan_brew_services, scan_startup_items};
 use crate::cleaner::system_info::{get_disk_stats, get_system_monitor};
 use crate::models::{
@@ -121,29 +123,6 @@ fn run_defaults_delete(domain: &str, key: &str) {
     let _ = Command::new("/usr/bin/defaults")
         .args(["delete", domain, key])
         .output();
-}
-
-fn run_admin_shell(cmd: &str) -> Result<(), String> {
-    let escaped = cmd.replace('\\', "\\\\").replace('"', "\\\"");
-    let script = format!(
-        "do shell script \"{}\" with administrator privileges",
-        escaped
-    );
-    let out = Command::new("/usr/bin/osascript")
-        .args(["-e", &script])
-        .output()
-        .map_err(|e| format!("Failed to request administrator privileges: {}", e))?;
-
-    if out.status.success() {
-        Ok(())
-    } else {
-        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if stderr.is_empty() {
-            "Administrator authorization was canceled or failed.".to_string()
-        } else {
-            stderr
-        })
-    }
 }
 
 pub fn apply_lightweight_tweak(
@@ -794,10 +773,8 @@ pub fn inspect_zshrc_content(content: &str) -> (Vec<ShellBottleneck>, usize, boo
         }
 
         // Duplicate PATH exports
-        if trimmed.starts_with("export PATH=") {
-            if !seen_path_exports.insert(trimmed.to_string()) {
-                duplicate_path_count += 1;
-            }
+        if trimmed.starts_with("export PATH=") && !seen_path_exports.insert(trimmed.to_string()) {
+            duplicate_path_count += 1;
         }
     }
 
@@ -827,10 +804,8 @@ pub fn rewrite_zshrc_optimized(content: &str) -> String {
         let trimmed = raw_line.trim();
 
         // Deduplicate exact repeated `export PATH=...` lines
-        if trimmed.starts_with("export PATH=") {
-            if !seen_path_exports.insert(trimmed.to_string()) {
-                continue;
-            }
+        if trimmed.starts_with("export PATH=") && !seen_path_exports.insert(trimmed.to_string()) {
+            continue;
         }
 
         // Replace blocking omz auto-update with reminder mode

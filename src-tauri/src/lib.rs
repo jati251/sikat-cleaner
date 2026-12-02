@@ -92,6 +92,11 @@ async fn scan_project_artifacts(
 }
 
 #[tauri::command]
+async fn detect_dev_workspaces() -> Result<Vec<String>, String> {
+    run_blocking(cleaner::dev_junk::detect_dev_workspaces).await
+}
+
+#[tauri::command]
 async fn scan_duplicates(
     target_dir: Option<String>,
     min_size_mb: Option<u64>,
@@ -535,6 +540,7 @@ pub fn run() {
             scan_developer_junk,
             scan_project_node_modules,
             scan_project_artifacts,
+            detect_dev_workspaces,
             scan_duplicates,
             scan_privacy_traces,
             scan_applications,

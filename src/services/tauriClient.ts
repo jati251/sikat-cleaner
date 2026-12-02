@@ -765,8 +765,32 @@ function getMockDataForCommand<T>(cmd: string, _args?: Record<string, unknown>):
         ],
       } as unknown as T;
 
+    case "detect_dev_workspaces":
+      return ["/Users/user/CODE"] as unknown as T;
+
     case "scan_project_artifacts":
-      return [] as unknown as T;
+      return [
+        {
+          id: "artifact-mock-target",
+          title: "target in my-tauri-app",
+          category: "Project Dependencies",
+          path: "/Users/user/CODE/my-tauri-app/src-tauri/target",
+          size_bytes: 2700000000,
+          is_safe_to_delete: true,
+          description: "Rust/Maven build output, rebuildable anytime (my-tauri-app)",
+          icon: "folder-git",
+        },
+        {
+          id: "artifact-mock-nm",
+          title: "node_modules in web-dashboard",
+          category: "Project Dependencies",
+          path: "/Users/user/CODE/web-dashboard/node_modules",
+          size_bytes: 950000000,
+          is_safe_to_delete: true,
+          description: "Re-installable via npm/pnpm/yarn install (web-dashboard)",
+          icon: "folder-git",
+        },
+      ] as unknown as T;
 
     case "rebuild_quicklook_cache":
     case "clear_font_caches":

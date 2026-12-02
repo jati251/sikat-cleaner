@@ -9,6 +9,7 @@ import {
   useVerifyBootDiskMutation,
 } from "../api";
 import { RepairActionResult } from "@/types";
+import { toast } from "@/stores/useToastStore";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
@@ -63,8 +64,14 @@ export const RepairCenterPanel: React.FC = () => {
       const res = await executor();
       setLastResult(res);
       setCompletedId(id);
+      if (res.success) {
+        toast.success(res.title, res.summary);
+      } else {
+        toast.warning(res.title, res.summary);
+      }
     } catch (e) {
       setErrorMsg(String(e));
+      toast.error("Repair Action Failed", String(e));
     }
   };
 

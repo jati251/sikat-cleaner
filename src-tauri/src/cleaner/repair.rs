@@ -1,31 +1,8 @@
-use crate::cleaner::disk_util::get_path_size;
+use crate::cleaner::disk_util::{get_path_size, run_admin_shell};
 use crate::cleaner::system_info::{clear_font_caches, flush_dns_cache, rebuild_quicklook_cache};
 use crate::models::{RepairActionResult, SystemDataXray};
 use std::path::Path;
 use std::process::Command;
-
-fn run_admin_shell(cmd: &str) -> Result<String, String> {
-    let escaped = cmd.replace('\\', "\\\\").replace('"', "\\\"");
-    let script = format!(
-        "do shell script \"{}\" with administrator privileges",
-        escaped
-    );
-    let out = Command::new("/usr/bin/osascript")
-        .args(["-e", &script])
-        .output()
-        .map_err(|e| format!("Failed to request administrator privileges: {}", e))?;
-
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-    } else {
-        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if stderr.is_empty() {
-            "Administrator authorization was canceled or failed.".to_string()
-        } else {
-            stderr
-        })
-    }
-}
 
 /// Parse `tmutil listlocalsnapshots /` output into clean snapshot names.
 pub fn parse_apfs_snapshots(output: &str) -> Vec<String> {

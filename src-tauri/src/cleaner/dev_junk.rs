@@ -716,12 +716,76 @@ pub fn scan_runtime_versions() -> Vec<RuntimeVersionItem> {
         }
     }
 
-    versions.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+    versions.sort_by_key(|b| std::cmp::Reverse(b.size_bytes));
     versions
 }
 
+/// Detect common developer workspace root folders in the user's home directory
+/// (e.g. `~/CODE`, `~/Projects`, `~/Developer`, `~/Workspace`).
+pub fn detect_dev_workspaces() -> Vec<String> {
+    let Some(home) = dirs::home_dir() else {
+        return Vec::new();
+    };
+
+    let candidates = [
+        "CODE",
+        "Code",
+        "code",
+        "Projects",
+        "projects",
+        "Developer",
+        "Workspace",
+        "Workspaces",
+        "dev",
+        "Repos",
+        "src",
+    ];
+
+    let mut found = Vec::new();
+    let mut seen_canonical: HashSet<PathBuf> = HashSet::new();
+
+    for name in candidates {
+        let p = home.join(name);
+        if p.is_dir() {
+            let canonical = fs::canonicalize(&p).unwrap_or_else(|_| p.clone());
+            if seen_canonical.insert(canonical) {
+                found.push(p.to_string_lossy().to_string());
+            }
+        }
+    }
+
+    found
+}
+
+fn verify_artifact_safety(artifact_name: &str, artifact_path: &std::path::Path) -> bool {
+    let Some(parent) = artifact_path.parent() else {
+        return false;
+    };
+
+    match artifact_name {
+        "target" => parent.join("Cargo.toml").exists() || parent.join("pom.xml").exists(),
+        "build" => {
+            parent.join("package.json").exists()
+                || parent.join("build.gradle").exists()
+                || parent.join("build.gradle.kts").exists()
+                || parent.join("CMakeLists.txt").exists()
+                || parent.join("pubspec.yaml").exists()
+                || parent.join("pyproject.toml").exists()
+                || parent.join("Makefile").exists()
+        }
+        "out" => {
+            parent.join("package.json").exists()
+                || parent.join("next.config.js").exists()
+                || parent.join("next.config.mjs").exists()
+                || parent.join("next.config.ts").exists()
+        }
+        "Pods" => parent.join("Podfile").exists(),
+        _ => true,
+    }
+}
+
 /// Scan project directories for build/dependency artifact folders
-/// (e.g. `node_modules`, Rust `target`, `.next`, `.venv`, `__pycache__`, `dist`).
+/// (e.g. `node_modules`, Rust `target`, `.next`, `build`, `dist`, `out`, `.venv`, `.nuxt`, `.turbo`, `Pods`, `.gradle`, `__pycache__`).
 pub fn scan_project_artifacts(
     root_path: &str,
     artifact_names: &[String],
@@ -738,7 +802,7 @@ pub fn scan_project_artifacts(
     }
 
     let targets: Vec<&str> = if artifact_names.is_empty() {
-        vec!["node_modules"]
+        vec!["node_modules", "target", ".next", "build", "dist"]
     } else {
         artifact_names.iter().map(|s| s.as_str()).collect()
     };
@@ -746,7 +810,7 @@ pub fn scan_project_artifacts(
     let mut found_paths: Vec<(PathBuf, String)> = Vec::new();
     let mut it = WalkDir::new(&root)
         .min_depth(1)
-        .max_depth(5)
+        .max_depth(7)
         .follow_links(false)
         .into_iter();
 
@@ -763,20 +827,15 @@ pub fn scan_project_artifacts(
                 continue;
             }
             if targets.contains(&name.as_ref()) {
-                // For Rust `target`, verify sibling Cargo.toml exists so we don't flag random folders named "target"
-                if name == "target" {
-                    let is_rust = entry
-                        .path()
-                        .parent()
-                        .map(|p| p.join("Cargo.toml").exists())
-                        .unwrap_or(false);
-                    if !is_rust {
-                        continue;
-                    }
+                if !verify_artifact_safety(name.as_ref(), entry.path()) {
+                    continue;
                 }
                 found_paths.push((entry.path().to_path_buf(), name.to_string()));
                 it.skip_current_dir();
-            } else if matches!(name.as_ref(), "node_modules" | "target" | ".venv") {
+            } else if matches!(
+                name.as_ref(),
+                "node_modules" | "target" | ".venv" | "Pods" | ".git"
+            ) {
                 it.skip_current_dir();
             }
         }
@@ -798,16 +857,32 @@ pub fn scan_project_artifacts(
                         format!("Re-installable via npm/pnpm/yarn install ({})", parent_name)
                     }
                     "target" => format!(
-                        "Rust Cargo build output, rebuildable with cargo build ({})",
+                        "Rust/Maven build output, rebuildable anytime ({})",
                         parent_name
                     ),
                     ".next" => format!(
                         "Next.js build cache, rebuildable with next dev/build ({})",
                         parent_name
                     ),
+                    "build" | "dist" | "out" => format!(
+                        "Compiled {} output in {} (rebuildable from source)",
+                        artifact_type, parent_name
+                    ),
                     ".venv" => format!(
                         "Python virtual environment in {} (re-creatable)",
                         parent_name
+                    ),
+                    "Pods" => format!(
+                        "CocoaPods dependencies in {} (re-installable via pod install)",
+                        parent_name
+                    ),
+                    ".gradle" => format!(
+                        "Gradle local build cache in {}",
+                        parent_name
+                    ),
+                    ".turbo" | ".nuxt" | ".svelte-kit" | "__pycache__" => format!(
+                        "Framework/runtime cache {} in {}",
+                        artifact_type, parent_name
                     ),
                     _ => format!(
                         "Generated {} build artifact in {}",
@@ -858,6 +933,25 @@ mod tests {
         let results = scan_project_node_modules(&tmp.to_string_lossy());
         assert_eq!(results.len(), 1);
         assert!(results[0].path.ends_with("my-app/node_modules"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_verify_artifact_safety_rejects_unmarked_build_and_target() {
+        let tmp = std::env::temp_dir().join(format!("sikat_test_safe_{}", std::process::id()));
+        let random_build = tmp.join("random-docs/build");
+        let random_target = tmp.join("random-docs/target");
+        let rust_target = tmp.join("rust-app/target");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&random_build).unwrap();
+        fs::create_dir_all(&random_target).unwrap();
+        fs::create_dir_all(&rust_target).unwrap();
+        fs::write(tmp.join("rust-app/Cargo.toml"), "[package]\nname=\"demo\"\n").unwrap();
+
+        assert!(!verify_artifact_safety("build", &random_build));
+        assert!(!verify_artifact_safety("target", &random_target));
+        assert!(verify_artifact_safety("target", &rust_target));
 
         let _ = fs::remove_dir_all(&tmp);
     }

@@ -12,6 +12,7 @@ import {
   useTerminateProcessMutation,
 } from "../api";
 import { useAppStore } from "@/stores/useAppStore";
+import { toast } from "@/stores/useToastStore";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
@@ -138,8 +139,10 @@ export const PerformanceView: React.FC = () => {
     try {
       await purgeMutation.mutateAsync();
       markTaskDone("purge");
+      toast.success("Memory Buffers Purged", "Inactive disk caches released.");
     } catch (e) {
       setStatusBanner({ text: String(e), variant: "warn" });
+      toast.warning("Purge Skipped", String(e));
     }
   };
 
@@ -148,8 +151,10 @@ export const PerformanceView: React.FC = () => {
     try {
       await flushDnsMutation.mutateAsync();
       markTaskDone("dns");
+      toast.success("DNS Cache Flushed", "mDNSResponder cache cleared.");
     } catch (e) {
       setStatusBanner({ text: `DNS flush failed: ${String(e)}`, variant: "danger" });
+      toast.error("DNS Flush Failed", String(e));
     }
   };
 
@@ -158,8 +163,10 @@ export const PerformanceView: React.FC = () => {
     try {
       await quickLookMutation.mutateAsync();
       markTaskDone("quicklook");
+      toast.success("QuickLook Cache Rebuilt");
     } catch (e) {
       setStatusBanner({ text: `QuickLook rebuild failed: ${String(e)}`, variant: "danger" });
+      toast.error("QuickLook Rebuild Failed", String(e));
     }
   };
 
@@ -168,8 +175,10 @@ export const PerformanceView: React.FC = () => {
     try {
       await fontCacheMutation.mutateAsync();
       markTaskDone("fonts");
+      toast.success("User Font Caches Cleared");
     } catch (e) {
       setStatusBanner({ text: `Font cache clear failed: ${String(e)}`, variant: "danger" });
+      toast.error("Font Cache Clear Failed", String(e));
     }
   };
 
@@ -178,8 +187,10 @@ export const PerformanceView: React.FC = () => {
     try {
       await restartFinderMutation.mutateAsync();
       markTaskDone("finder");
+      toast.success("Finder Relaunched");
     } catch (e) {
       setStatusBanner({ text: `Restart Finder failed: ${String(e)}`, variant: "danger" });
+      toast.error("Restart Finder Failed", String(e));
     }
   };
 
@@ -188,11 +199,13 @@ export const PerformanceView: React.FC = () => {
     try {
       await terminateMutation.mutateAsync(pid);
       markTaskDone(`proc-${pid}`);
+      toast.success(`Quit ${name}`, `Sent SIGTERM to PID ${pid}.`);
     } catch (e) {
       setStatusBanner({
         text: `Could not quit ${name}: ${String(e)}`,
         variant: "warn",
       });
+      toast.warning(`Could not quit ${name}`, String(e));
     }
   };
 

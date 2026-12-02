@@ -5,6 +5,7 @@ import { Sidebar } from "./Sidebar";
 import { useAppStore } from "@/stores/useAppStore";
 import { useNativeMenuEvents } from "@/hooks/useNativeMenuEvents";
 import { UpdaterModal } from "@/components/ui/UpdaterModal";
+import { Toaster } from "@/components/ui/Toaster";
 import {
   useMemoryStatsQuery,
   useDiskStatsQuery,
@@ -257,6 +258,9 @@ export const AppLayout: React.FC = () => {
         isOpen={showUpdaterModal}
         onClose={() => setShowUpdaterModal(false)}
       />
+
+      {/* Lightweight macOS Toast Notifications */}
+      <Toaster />
     </div>
   );
 };

@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Switch } from "@/components/ui/Switch";
 import { TopProgressBar } from "@/components/ui/TopProgressBar";
 import { revealInFinder } from "@/services/tauriClient";
+import { toast } from "@/stores/useToastStore";
 import {
   AlertTriangle,
   Rocket,
@@ -171,20 +172,27 @@ export const StartupItemsView: React.FC = () => {
     setErrorMessage(null);
     try {
       await toggleMutation.mutateAsync({ path, enable: !currentEnabled });
+      toast.success(
+        currentEnabled ? "Startup Item Disabled" : "Startup Item Enabled"
+      );
     } catch (e) {
       setErrorMessage(`Toggle failed: ${String(e)}`);
+      toast.error("Toggle Failed", String(e));
     }
   };
 
   const handleConfirmRemove = async () => {
     if (!itemToRemove) return;
+    const removedName = itemToRemove.name;
     setErrorMessage(null);
     try {
       await removeMutation.mutateAsync(itemToRemove.path);
       setItemToRemove(null);
+      toast.success("Launch Agent Removed", `${removedName} unloaded & deleted.`);
     } catch (e) {
       setItemToRemove(null);
       setErrorMessage(`Remove failed: ${String(e)}`);
+      toast.error("Remove Failed", String(e));
     }
   };
 
@@ -192,20 +200,28 @@ export const StartupItemsView: React.FC = () => {
     setErrorMessage(null);
     try {
       await toggleBrewMutation.mutateAsync({ name, start: nextStart });
+      toast.success(
+        `Brew Service ${nextStart ? "Started" : "Stopped"}`,
+        `${name} is now ${nextStart ? "running" : "stopped"}.`
+      );
     } catch (e) {
       setErrorMessage(`Homebrew service update failed: ${String(e)}`);
+      toast.error("Homebrew Service Error", String(e));
     }
   };
 
   const handleConfirmRemoveExt = async () => {
     if (!extToRemove?.path) return;
+    const removedName = extToRemove.name;
     setErrorMessage(null);
     try {
       await removeExtMutation.mutateAsync(extToRemove.path);
       setExtToRemove(null);
+      toast.success("Extension Removed", `${removedName} deleted cleanly.`);
     } catch (e) {
       setExtToRemove(null);
       setErrorMessage(`Extension removal failed: ${String(e)}`);
+      toast.error("Extension Removal Failed", String(e));
     }
   };
 

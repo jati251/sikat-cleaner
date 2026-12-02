@@ -1,6 +1,6 @@
 [package]
 name = "tauri-app"
-version = "0.2.7"
+version = "0.2.8"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
@@ -32,10 +32,10 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
 
-# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+# Slim & fast release binary profile
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = 3
+opt-level = "s"
 panic = "abort"
 strip = true

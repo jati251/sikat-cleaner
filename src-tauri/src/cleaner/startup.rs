@@ -1,5 +1,5 @@
 use crate::cleaner::disk_util::{
-    delete_path, extract_plist_string_from_xml, read_plist_as_xml,
+    delete_path, extract_plist_string_from_xml, read_plist_as_xml, run_admin_shell, shell_quote,
 };
 use crate::models::{BackgroundExtensionItem, BrewServiceItem, StartupItem};
 use std::collections::{HashMap, HashSet};
@@ -243,33 +243,6 @@ fn bootstrap_user_agent(plist_path: &Path) {
     }
 }
 
-fn run_admin_shell(cmd: &str) -> Result<(), String> {
-    let escaped = cmd.replace('\\', "\\\\").replace('"', "\\\"");
-    let script = format!(
-        "do shell script \"{}\" with administrator privileges",
-        escaped
-    );
-    let out = Command::new("/usr/bin/osascript")
-        .args(["-e", &script])
-        .output()
-        .map_err(|e| format!("Failed to request administrator privileges: {}", e))?;
-
-    if out.status.success() {
-        Ok(())
-    } else {
-        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if stderr.is_empty() {
-            "Administrator authorization was canceled or failed.".to_string()
-        } else {
-            stderr
-        })
-    }
-}
-
-fn shell_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "'\\''"))
-}
-
 pub fn toggle_startup_item(path_str: &str, enable: bool) -> Result<(), String> {
     let path = PathBuf::from(path_str);
     if !is_valid_startup_plist_path(&path) {
@@ -360,6 +333,7 @@ pub fn remove_startup_item(path_str: &str) -> Result<(), String> {
                 shell_quote(path_str),
                 shell_quote(path_str)
             ))
+            .map(|_| ())
         }
         Err(e) => Err(e),
     }
@@ -370,12 +344,9 @@ pub fn remove_startup_item(path_str: &str) -> Result<(), String> {
 // ---------------------------------------------------------------------------
 
 fn find_brew_binary() -> Option<&'static str> {
-    for candidate in ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"] {
-        if Path::new(candidate).exists() {
-            return Some(candidate);
-        }
-    }
-    None
+    ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+        .into_iter()
+        .find(|candidate| Path::new(candidate).exists())
 }
 
 pub fn scan_brew_services() -> Vec<BrewServiceItem> {
@@ -699,7 +670,7 @@ pub fn remove_background_extension(path_str: &str) -> Result<(), String> {
             } else {
                 format!("/bin/rm -rf {}", shell_quote(path_str))
             };
-            run_admin_shell(&cmd)
+            run_admin_shell(&cmd).map(|_| ())
         }
         Err(e) => Err(e),
     }

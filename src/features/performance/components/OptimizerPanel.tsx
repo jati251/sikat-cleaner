@@ -7,6 +7,7 @@ import {
   usePurgeMemoryMutation,
 } from "../api";
 import { useAppStore } from "@/stores/useAppStore";
+import { toast } from "@/stores/useToastStore";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Switch } from "@/components/ui/Switch";
@@ -67,16 +68,23 @@ export const OptimizerPanel: React.FC = () => {
     setPresetMessage(null);
     try {
       await tweakMutation.mutateAsync({ tweakId, enable });
+      toast.success(
+        enable ? "Optimization Enabled" : "Setting Restored",
+        `Updated ${tweakId.replace(/_/g, " ")}.`
+      );
     } catch (e) {
       const msg = String(e);
       if (msg.includes("TCC_UNIVERSALACCESS")) {
+        const clean = msg.replace("TCC_UNIVERSALACCESS: ", "");
         setFeedback({
-          text: msg.replace("TCC_UNIVERSALACCESS: ", ""),
+          text: clean,
           variant: "warn",
           showAccessibilityActions: true,
         });
+        toast.warning("Accessibility Permission Required", clean);
       } else {
         setFeedback({ text: msg, variant: "warn" });
+        toast.error("Tweak Failed", msg);
       }
     }
   };
@@ -86,23 +94,28 @@ export const OptimizerPanel: React.FC = () => {
     try {
       const updated = await presetMutation.mutateAsync(enableAll);
       if (enableAll && (!updated.reduce_motion || !updated.reduce_transparency)) {
-        setPresetMessage(
-          "Window animations & Instant Dock applied! macOS requires Full Disk Access (or System Settings → Accessibility → Display) to toggle Reduce Motion & Reduce Transparency."
-        );
+        const msg =
+          "Window animations & Instant Dock applied! Toggle Reduce Motion & Transparency in System Settings → Accessibility → Display.";
+        setPresetMessage(msg);
         setFeedback({
           text: "macOS protected com.apple.universalaccess from direct modification. Open Accessibility → Display or grant Full Disk Access to toggle Reduce Motion & Transparency.",
           variant: "warn",
           showAccessibilityActions: true,
         });
+        toast.info("Lightweight Mode Partially Applied", "Window & Dock tweaks active.");
       } else {
-        setPresetMessage(
-          enableAll
-            ? "Lightweight Mode enabled — blur, motion, and Dock delays minimized."
-            : "macOS visual defaults restored."
+        const msg = enableAll
+          ? "Lightweight Mode enabled — blur, motion, and Dock delays minimized."
+          : "macOS visual defaults restored.";
+        setPresetMessage(msg);
+        toast.success(
+          enableAll ? "Lightweight Mode Enabled" : "macOS Defaults Restored",
+          msg
         );
       }
     } catch (e) {
       setFeedback({ text: String(e), variant: "danger" });
+      toast.error("Preset Failed", String(e));
     }
   };
 

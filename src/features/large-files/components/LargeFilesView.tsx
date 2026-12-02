@@ -11,6 +11,7 @@ import { InstallersSweeperPanel } from "./InstallersSweeperPanel";
 import { StorageOverviewPanel } from "./StorageOverviewPanel";
 import { useCleanMutation } from "@/features/smart-scan/api";
 import { useAppStore } from "@/stores/useAppStore";
+import { toast } from "@/stores/useToastStore";
 import { useItemSelection } from "@/hooks/useItemSelection";
 import { useQueryClient } from "@tanstack/react-query";
 import { LargeFileItem } from "@/types";
@@ -192,11 +193,16 @@ export const LargeFilesView: React.FC = () => {
       clearAll();
       if (res.reclaimed_bytes > 0) {
         setLastReclaimed(res.reclaimed_bytes);
+        toast.success(
+          useTrash ? "Moved to Trash" : "Files Deleted",
+          `Reclaimed ${formatBytes(res.reclaimed_bytes)} (${res.deleted_count} file(s)).`
+        );
       }
       if (res.failed_items.length > 0) {
         setErrorMsg(
           `Skipped ${res.failed_items.length} file(s): ${res.failed_items[0]}`
         );
+        toast.warning("Some Files Skipped", res.failed_items[0]);
       }
       await queryClient.invalidateQueries({
         queryKey: LARGE_FILES_ADVANCED_QUERY_KEY,

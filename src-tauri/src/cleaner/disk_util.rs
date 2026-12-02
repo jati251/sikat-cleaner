@@ -268,6 +268,40 @@ pub fn empty_dir_contents(dir: &Path) -> Result<(), String> {
     }
 }
 
+/// Safely single-quote an argument for POSIX shells, escaping embedded single quotes.
+pub fn shell_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+/// Execute a shell command with macOS administrator privileges via osascript,
+/// returning clean, user-friendly errors on cancellation or SIP/TCC blocks.
+pub fn run_admin_shell(cmd: &str) -> Result<String, String> {
+    let escaped = cmd.replace('\\', "\\\\").replace('"', "\\\"");
+    let script = format!(
+        "do shell script \"{}\" with administrator privileges",
+        escaped
+    );
+    let out = Command::new("/usr/bin/osascript")
+        .args(["-e", &script])
+        .output()
+        .map_err(|e| format!("Failed to request administrator privileges: {}", e))?;
+
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        if stderr.contains("User canceled") || stderr.contains("-128") {
+            Err("Administrator authorization was canceled.".to_string())
+        } else if stderr.contains("Operation not permitted") {
+            Err("Protected by macOS SIP/TCC — manage via System Settings or grant Full Disk Access.".to_string())
+        } else if stderr.is_empty() {
+            Err("Administrator authorization failed.".to_string())
+        } else {
+            Err("Elevated operation was blocked by macOS permissions.".to_string())
+        }
+    }
+}
+
 fn is_admin_cleanable_system_cache(path: &Path) -> bool {
     let allowed_roots = [
         Path::new("/Library/Caches"),
@@ -280,32 +314,8 @@ fn is_admin_cleanable_system_cache(path: &Path) -> bool {
 
 fn delete_with_admin_privileges(path: &Path) -> Result<(), String> {
     let path_str = path.to_string_lossy();
-    let quoted = format!("'{}'", path_str.replace('\'', "'\\''"));
-    let cmd = format!("/bin/rm -rf {}", quoted);
-    let escaped = cmd.replace('\\', "\\\\").replace('"', "\\\"");
-    let script = format!(
-        "do shell script \"{}\" with administrator privileges",
-        escaped
-    );
-    let out = Command::new("/usr/bin/osascript")
-        .args(["-e", &script])
-        .output()
-        .map_err(|e| format!("Failed to request administrator privileges: {}", e))?;
-
-    if out.status.success() {
-        Ok(())
-    } else {
-        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        if stderr.contains("Operation not permitted") {
-            Err("Protected by macOS SIP/TCC — manage via System Settings → Storage or grant Full Disk Access.".to_string())
-        } else if stderr.contains("User canceled") {
-            Err("Administrator authorization was canceled.".to_string())
-        } else if stderr.is_empty() {
-            Err("Administrator authorization failed.".to_string())
-        } else {
-            Err("Elevated deletion was blocked by macOS permissions.".to_string())
-        }
-    }
+    let cmd = format!("/bin/rm -rf {}", shell_quote(&path_str));
+    run_admin_shell(&cmd).map(|_| ())
 }
 
 fn direct_delete(path: &Path) -> Result<(), String> {
@@ -370,5 +380,14 @@ mod tests {
         assert_eq!(categorize_extension("zip"), "archive");
         assert_eq!(categorize_extension("rs"), "code");
         assert_eq!(categorize_extension("unknownext"), "other");
+    }
+
+    #[test]
+    fn test_shell_quote_escapes_special_chars() {
+        assert_eq!(shell_quote("/tmp/simple"), "'/tmp/simple'");
+        assert_eq!(
+            shell_quote("/tmp/it's a $(test)"),
+            "'/tmp/it'\\''s a $(test)'"
+        );
     }
 }
