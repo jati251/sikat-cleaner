@@ -70,23 +70,33 @@ fn du_bytes(path: &str) -> u64 {
 
 /// Inspect the primary buckets that make up macOS "System Data" storage.
 pub fn scan_system_data_xray() -> SystemDataXray {
-    let ((apfs_snapshots, swap_vm_bytes), (var_folders_bytes, (system_assets_bytes, system_logs_bytes))) =
-        rayon::join(
-            || rayon::join(list_apfs_snapshots, || du_bytes("/private/var/vm")),
-            || {
+    let (
+        (apfs_snapshots, (swap_vm_bytes, core_simulator_bytes)),
+        (var_folders_bytes, (system_assets_bytes, system_logs_bytes)),
+    ) = rayon::join(
+        || {
+            rayon::join(list_apfs_snapshots, || {
                 rayon::join(
-                    || du_bytes("/private/var/folders"),
-                    || {
-                        rayon::join(
-                            || du_bytes("/System/Library/AssetsV2"),
-                            || du_bytes("/private/var/log"),
-                        )
-                    },
+                    || du_bytes("/private/var/vm"),
+                    || du_bytes("/Library/Developer/CoreSimulator"),
                 )
-            },
-        );
+            })
+        },
+        || {
+            rayon::join(
+                || du_bytes("/private/var/folders"),
+                || {
+                    rayon::join(
+                        || du_bytes("/System/Library/AssetsV2"),
+                        || du_bytes("/private/var/log"),
+                    )
+                },
+            )
+        },
+    );
 
     let total_accounted_bytes = swap_vm_bytes
+        .saturating_add(core_simulator_bytes)
         .saturating_add(var_folders_bytes)
         .saturating_add(system_assets_bytes)
         .saturating_add(system_logs_bytes);
@@ -97,6 +107,7 @@ pub fn scan_system_data_xray() -> SystemDataXray {
         var_folders_bytes,
         system_assets_bytes,
         system_logs_bytes,
+        core_simulator_bytes,
         total_accounted_bytes,
     }
 }

@@ -127,6 +127,25 @@ pub struct LargeFileItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StorageBucket {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub category: String, // "apps" | "projects" | "library" | "downloads" | "media" | "dev_hidden" | "other"
+    pub is_dir: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StorageOverview {
+    pub total_scanned_bytes: u64,
+    pub disk_total_bytes: u64,
+    pub disk_used_bytes: u64,
+    pub disk_available_bytes: u64,
+    pub buckets: Vec<StorageBucket>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LensNode {
     pub id: String,
     pub name: String,
@@ -306,6 +325,7 @@ pub struct SystemDataXray {
     pub var_folders_bytes: u64,
     pub system_assets_bytes: u64,
     pub system_logs_bytes: u64,
+    pub core_simulator_bytes: u64,
     pub total_accounted_bytes: u64,
 }
 

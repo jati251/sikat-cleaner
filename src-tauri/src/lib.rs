@@ -5,7 +5,7 @@ use models::{
     AppItem, BackgroundExtensionItem, BrewServiceItem, CleanItem, CleanResult, DiskStats,
     DuplicateScanSummary, LargeFileItem, LensFolderResponse, LightweightTweaksState,
     MacOptimizationReport, MemoryStats, RepairActionResult, RuntimeVersionItem, ScanSummary,
-    ShellProfileReport, StartupItem, SystemDataXray, SystemMonitorSnapshot,
+    ShellProfileReport, StartupItem, StorageOverview, SystemDataXray, SystemMonitorSnapshot,
 };
 use tauri::{
     menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder},
@@ -128,8 +128,20 @@ async fn scan_orphaned_leftovers() -> Result<ScanSummary, String> {
 async fn scan_large_files(
     target_dir: Option<String>,
     min_size_mb: Option<u64>,
+    scope: Option<String>,
 ) -> Result<Vec<LargeFileItem>, String> {
-    run_blocking(move || cleaner::large_files::scan_large_files(target_dir, min_size_mb)).await
+    run_blocking(move || cleaner::large_files::scan_large_files(target_dir, min_size_mb, scope))
+        .await
+}
+
+#[tauri::command]
+async fn scan_installers_and_archives() -> Result<Vec<LargeFileItem>, String> {
+    run_blocking(cleaner::large_files::scan_installers_and_archives).await
+}
+
+#[tauri::command]
+async fn scan_storage_overview() -> Result<StorageOverview, String> {
+    run_blocking(cleaner::large_files::scan_storage_overview).await
 }
 
 #[tauri::command]
@@ -369,6 +381,8 @@ fn build_app_menu<R: tauri::Runtime>(
     let nav_lens = MenuItemBuilder::with_id("nav-space-lens", "Space Lens")
         .accelerator("CmdOrCtrl+6")
         .build(app)?;
+    let nav_large = MenuItemBuilder::with_id("nav-large-files", "Large & Old Files")
+        .build(app)?;
     let nav_apps = MenuItemBuilder::with_id("nav-app-manager", "Uninstaller")
         .accelerator("CmdOrCtrl+7")
         .build(app)?;
@@ -389,6 +403,7 @@ fn build_app_menu<R: tauri::Runtime>(
         .item(&nav_dup)
         .item(&nav_priv)
         .item(&nav_lens)
+        .item(&nav_large)
         .item(&nav_apps)
         .item(&nav_startup)
         .item(&nav_perf)
@@ -462,6 +477,9 @@ pub fn run() {
                 "nav-space-lens" => {
                     let _ = app.emit("menu:navigate", "space-lens");
                 }
+                "nav-large-files" => {
+                    let _ = app.emit("menu:navigate", "large-files");
+                }
                 "nav-app-manager" => {
                     let _ = app.emit("menu:navigate", "app-manager");
                 }
@@ -524,6 +542,8 @@ pub fn run() {
             reset_app,
             scan_orphaned_leftovers,
             scan_large_files,
+            scan_installers_and_archives,
+            scan_storage_overview,
             scan_folder_lens,
             scan_startup_items,
             toggle_startup_item,

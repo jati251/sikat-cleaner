@@ -270,7 +270,6 @@ pub fn empty_dir_contents(dir: &Path) -> Result<(), String> {
 
 fn is_admin_cleanable_system_cache(path: &Path) -> bool {
     let allowed_roots = [
-        Path::new("/Library/Developer/CoreSimulator/Caches"),
         Path::new("/Library/Caches"),
         Path::new("/Library/Logs/DiagnosticReports"),
     ];
@@ -297,11 +296,15 @@ fn delete_with_admin_privileges(path: &Path) -> Result<(), String> {
         Ok(())
     } else {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if stderr.is_empty() {
-            "Administrator authorization was canceled or failed.".to_string()
+        if stderr.contains("Operation not permitted") {
+            Err("Protected by macOS SIP/TCC — manage via System Settings → Storage or grant Full Disk Access.".to_string())
+        } else if stderr.contains("User canceled") {
+            Err("Administrator authorization was canceled.".to_string())
+        } else if stderr.is_empty() {
+            Err("Administrator authorization failed.".to_string())
         } else {
-            stderr
-        })
+            Err("Elevated deletion was blocked by macOS permissions.".to_string())
+        }
     }
 }
 

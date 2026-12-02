@@ -5,6 +5,7 @@ export type NavSection =
   | "duplicates"
   | "privacy"
   | "space-lens"
+  | "large-files"
   | "app-manager"
   | "performance"
   | "optimize-repair"
@@ -122,6 +123,23 @@ export interface LargeFileItem {
   extension: string;
   last_modified: number;
   file_type: "video" | "archive" | "document" | "disk_image" | "audio" | "code" | "other";
+}
+
+export interface StorageBucket {
+  id: string;
+  name: string;
+  path: string;
+  size_bytes: number;
+  category: "apps" | "projects" | "library" | "downloads" | "media" | "dev_hidden" | "other";
+  is_dir: boolean;
+}
+
+export interface StorageOverview {
+  total_scanned_bytes: number;
+  disk_total_bytes: number;
+  disk_used_bytes: number;
+  disk_available_bytes: number;
+  buckets: StorageBucket[];
 }
 
 export interface LensNode {
@@ -287,6 +305,7 @@ export interface SystemDataXray {
   var_folders_bytes: number;
   system_assets_bytes: number;
   system_logs_bytes: number;
+  core_simulator_bytes: number;
   total_accounted_bytes: number;
 }
 

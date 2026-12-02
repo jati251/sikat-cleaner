@@ -1034,11 +1034,12 @@ function getMockDataForCommand<T>(cmd: string, _args?: Record<string, unknown>):
     case "scan_system_data_xray":
       return {
         apfs_snapshots: ["com.apple.TimeMachine.2026-12-01-120000.local"],
-        swap_vm_bytes: 2147483648,
+        swap_vm_bytes: 2147486912,
         var_folders_bytes: 3221225472,
         system_assets_bytes: 13958643712,
         system_logs_bytes: 124780544,
-        total_accounted_bytes: 19452133376,
+        core_simulator_bytes: 3221225472,
+        total_accounted_bytes: 22673362112,
       } as unknown as T;
 
     case "thin_apfs_snapshots":
@@ -1053,6 +1054,88 @@ function getMockDataForCommand<T>(cmd: string, _args?: Record<string, unknown>):
         title: cmd,
         summary: "Repair action completed successfully.",
         details: ["Completed without errors."],
+      } as unknown as T;
+
+    case "scan_large_files":
+    case "scan_installers_and_archives":
+      return [
+        {
+          id: "large-mock-1",
+          name: "Xcode_16_Installer.xip",
+          path: "/Users/user/Downloads/Xcode_16_Installer.xip",
+          size_bytes: 7400000000,
+          extension: "xip",
+          last_modified: Math.floor(Date.now() / 1000) - 86400 * 120,
+          file_type: "archive",
+        },
+        {
+          id: "large-mock-2",
+          name: "DockerDesktop.dmg",
+          path: "/Users/user/Downloads/DockerDesktop.dmg",
+          size_bytes: 820000000,
+          extension: "dmg",
+          last_modified: Math.floor(Date.now() / 1000) - 86400 * 45,
+          file_type: "disk_image",
+        },
+        {
+          id: "large-mock-3",
+          name: "Product_Demo_4K.mov",
+          path: "/Users/user/Movies/Product_Demo_4K.mov",
+          size_bytes: 2150000000,
+          extension: "mov",
+          last_modified: Math.floor(Date.now() / 1000) - 86400 * 200,
+          file_type: "video",
+        },
+      ] as unknown as T;
+
+    case "scan_storage_overview":
+      return {
+        total_scanned_bytes: 112000000000,
+        disk_total_bytes: 245107195904,
+        disk_used_bytes: 203570446336,
+        disk_available_bytes: 41536749568,
+        buckets: [
+          {
+            id: "bucket-code",
+            name: "CODE",
+            path: "/Users/user/CODE",
+            size_bytes: 50000000000,
+            category: "projects",
+            is_dir: true,
+          },
+          {
+            id: "bucket-library",
+            name: "Library",
+            path: "/Users/user/Library",
+            size_bytes: 24000000000,
+            category: "library",
+            is_dir: true,
+          },
+          {
+            id: "bucket-apps",
+            name: "Applications",
+            path: "/Applications",
+            size_bytes: 17000000000,
+            category: "apps",
+            is_dir: true,
+          },
+          {
+            id: "bucket-gemini",
+            name: ".gemini",
+            path: "/Users/user/.gemini",
+            size_bytes: 15000000000,
+            category: "dev_hidden",
+            is_dir: true,
+          },
+          {
+            id: "bucket-downloads",
+            name: "Downloads",
+            path: "/Users/user/Downloads",
+            size_bytes: 6000000000,
+            category: "downloads",
+            is_dir: true,
+          },
+        ],
       } as unknown as T;
 
     default:

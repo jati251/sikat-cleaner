@@ -15,6 +15,7 @@ const VALID_SECTIONS = new Set<NavSection>([
   "duplicates",
   "privacy",
   "space-lens",
+  "large-files",
   "app-manager",
   "startup-items",
   "performance",

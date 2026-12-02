@@ -17,6 +17,7 @@ import {
   FolderClock,
   FileText,
   Sparkles,
+  Smartphone,
   RefreshCw,
   ExternalLink,
   CheckCircle2,
@@ -83,6 +84,22 @@ export const SystemDataXrayPanel: React.FC = () => {
       iconColor: "text-[#5ac8fa]",
       tip: "Runtime temp files & compiled shader caches. Rebooting your Mac safely clears stale entries here.",
     },
+    ...(xray.core_simulator_bytes > 10 * 1024 * 1024
+      ? [
+          {
+            id: "core-simulator",
+            title: "System iOS Simulator Runtimes & dyld Caches",
+            path: "/Library/Developer/CoreSimulator",
+            bytes: xray.core_simulator_bytes,
+            color: "rose" as const,
+            icon: Smartphone,
+            iconColor: "text-[#ff6961]",
+            tip: "Protected by macOS SIP/TCC from direct rm. Remove cleanly via System Settings → General → Storage → Developer (or `xcrun simctl runtime delete all`).",
+            settingsPane: "storage",
+            settingsLabel: "Open Storage → Developer",
+          },
+        ]
+      : []),
     {
       id: "swap-vm",
       title: "Virtual Memory Swap & Sleep Image",

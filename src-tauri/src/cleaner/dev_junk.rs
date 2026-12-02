@@ -4,7 +4,7 @@ use crate::models::{CleanItem, RuntimeVersionItem, ScanSummary};
 use rayon::prelude::*;
 use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use walkdir::WalkDir;
 
 struct StaticDevTarget {
@@ -531,29 +531,6 @@ pub fn scan_developer_junk() -> ScanSummary {
         .collect();
 
     items.extend(static_items);
-
-    // 4. System-wide CoreSimulator dyld caches (/Library/Developer/CoreSimulator/Caches)
-    let sys_coresim_caches = Path::new("/Library/Developer/CoreSimulator/Caches");
-    if sys_coresim_caches.exists() {
-        let size = get_path_size(sys_coresim_caches);
-        if size > 10 * 1024 * 1024 {
-            let no_xcode = !Path::new("/Applications/Xcode.app").exists();
-            items.push(CleanItem {
-                id: "system-coresimulator-caches".to_string(),
-                title: if no_xcode {
-                    "Orphaned iOS Simulator Caches (No Xcode)".to_string()
-                } else {
-                    "System iOS Simulator dyld Caches".to_string()
-                },
-                category: "Xcode Junk".to_string(),
-                path: sys_coresim_caches.to_string_lossy().to_string(),
-                size_bytes: size,
-                is_safe_to_delete: no_xcode,
-                description: "Cached CoreSimulator dyld images in /Library/Developer/CoreSimulator/Caches (prompts for admin)".to_string(),
-                icon: Some("smartphone".to_string()),
-            });
-        }
-    }
 
     build_summary(items)
 }

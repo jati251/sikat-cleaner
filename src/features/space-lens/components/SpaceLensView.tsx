@@ -33,9 +33,8 @@ import {
 
 export const SpaceLensView: React.FC = () => {
   const [viewMode, setViewMode] = React.useState<"bubble" | "list">("bubble");
-  const [currentPath, setCurrentPath] = React.useState<string | undefined>(
-    undefined
-  );
+  const currentPath = useAppStore((state) => state.spaceLensTargetPath);
+  const setCurrentPath = useAppStore((state) => state.setSpaceLensTargetPath);
   const [selectedNode, setSelectedNode] = React.useState<LensNode | null>(null);
   const [nodeToDelete, setNodeToDelete] = React.useState<LensNode | null>(null);
   const [deletingTargetLabel, setDeletingTargetLabel] = React.useState<

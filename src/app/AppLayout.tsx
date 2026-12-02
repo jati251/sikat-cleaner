@@ -31,6 +31,9 @@ const PrivacyView = lazy(() =>
 const SpaceLensView = lazy(() =>
   import("@/features/space-lens").then((m) => ({ default: m.SpaceLensView }))
 );
+const LargeFilesView = lazy(() =>
+  import("@/features/large-files").then((m) => ({ default: m.LargeFilesView }))
+);
 const AppManagerView = lazy(() =>
   import("@/features/app-manager").then((m) => ({ default: m.AppManagerView }))
 );
@@ -79,8 +82,13 @@ const SECTION_META: Record<
   },
   "space-lens": {
     title: "Space Lens",
-    subtitle: "Interactive storage map & large files",
+    subtitle: "Interactive storage map & directory drill-down",
     aura: "radial-gradient(60% 45% at 50% 0%, rgba(20, 184, 166, 0.15) 0%, transparent 100%)",
+  },
+  "large-files": {
+    title: "Large & Old Files",
+    subtitle: "Oversized files, installer sweeper & storage breakdown",
+    aura: "radial-gradient(60% 45% at 50% 0%, rgba(245, 158, 11, 0.15) 0%, transparent 100%)",
   },
   "app-manager": {
     title: "Uninstaller",
@@ -223,6 +231,7 @@ export const AppLayout: React.FC = () => {
                 {currentSection === "duplicates" && <DuplicatesView />}
                 {currentSection === "privacy" && <PrivacyView />}
                 {currentSection === "space-lens" && <SpaceLensView />}
+                {currentSection === "large-files" && <LargeFilesView />}
                 {currentSection === "app-manager" && <AppManagerView />}
                 {currentSection === "startup-items" && <StartupItemsView />}
                 {currentSection === "optimize-repair" && <OptimizeRepairView />}
