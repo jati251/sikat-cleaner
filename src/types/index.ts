@@ -79,6 +79,38 @@ export interface StartupItem {
   label: string;
   scope: "User" | "System";
   is_enabled: boolean;
+  program_path?: string | null;
+  is_orphan: boolean;
+  is_running: boolean;
+  last_exit_status?: number | null;
+}
+
+export interface BrewServiceItem {
+  name: string;
+  status: string;
+  user?: string | null;
+  plist_path?: string | null;
+  is_running: boolean;
+}
+
+export interface BackgroundExtensionItem {
+  id: string;
+  kind: "audio_driver" | "privileged_helper" | "network_extension";
+  name: string;
+  identifier: string;
+  path?: string | null;
+  status: string;
+  is_orphan: boolean;
+  can_delete: boolean;
+}
+
+export interface RuntimeVersionItem {
+  id: string;
+  manager: "nvm" | "rustup" | "sdkman";
+  name: string;
+  path: string;
+  size_bytes: number;
+  is_active: boolean;
 }
 
 export interface LargeFileItem {
@@ -149,6 +181,15 @@ export interface ProcessInfo {
   is_protected: boolean;
 }
 
+export interface AppResourceUsage {
+  app_name: string;
+  process_count: number;
+  memory_bytes: number;
+  cpu_usage: number;
+  primary_pid: number;
+  is_protected: boolean;
+}
+
 export interface SystemMonitorSnapshot {
   memory: MemoryStats;
   swap_total_bytes: number;
@@ -164,4 +205,77 @@ export interface SystemMonitorSnapshot {
   net_rx_bytes_per_sec: number;
   net_tx_bytes_per_sec: number;
   top_processes: ProcessInfo[];
+  top_apps: AppResourceUsage[];
+}
+
+export interface BottleneckIssue {
+  id: string;
+  severity: "critical" | "warning" | "info";
+  category: "storage" | "memory" | "cpu" | "power" | "rosetta" | "startup" | "visual";
+  title: string;
+  detail: string;
+  recommendation: string;
+  action_type?: string | null;
+}
+
+export interface BatteryHealth {
+  cycle_count?: number | null;
+  max_capacity_pct?: number | null;
+  condition: string;
+  charge_pct?: number | null;
+  power_source: string;
+}
+
+export interface PowerAssertionInfo {
+  pid: number;
+  process_name: string;
+  assertion_type: string;
+  reason: string;
+}
+
+export interface RosettaAppInfo {
+  name: string;
+  path: string;
+  size_bytes: number;
+  arch: string;
+}
+
+export interface LightweightTweaksState {
+  reduce_motion: boolean;
+  reduce_transparency: boolean;
+  disable_window_animations: boolean;
+  instant_dock: boolean;
+  power_nap_enabled: boolean;
+  low_power_mode_battery: boolean;
+  spotlight_indexing_enabled: boolean;
+}
+
+export interface MacOptimizationReport {
+  health_score: number;
+  issues: BottleneckIssue[];
+  battery?: BatteryHealth | null;
+  power_assertions: PowerAssertionInfo[];
+  rosetta_apps: RosettaAppInfo[];
+  tweaks: LightweightTweaksState;
+  orphan_startup_count: number;
+  crash_loop_count: number;
+  running_brew_services: number;
+}
+
+export interface ShellBottleneck {
+  id: string;
+  line_number?: number | null;
+  severity: "high" | "medium" | "low";
+  title: string;
+  detail: string;
+}
+
+export interface ShellProfileReport {
+  zshrc_path: string;
+  exists: boolean;
+  startup_ms: number;
+  bottlenecks: ShellBottleneck[];
+  duplicate_path_count: number;
+  can_auto_optimize: boolean;
+  has_backup: boolean;
 }

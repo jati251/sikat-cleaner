@@ -1,10 +1,17 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { safeInvoke } from "@/services/tauriClient";
-import { MemoryStats, DiskStats, SystemMonitorSnapshot } from "@/types";
+import {
+  MemoryStats,
+  DiskStats,
+  SystemMonitorSnapshot,
+  MacOptimizationReport,
+  LightweightTweaksState,
+} from "@/types";
 
 export const MEMORY_STATS_QUERY_KEY = ["memory-stats"] as const;
 export const DISK_STATS_QUERY_KEY = ["disk-stats"] as const;
 export const SYSTEM_MONITOR_QUERY_KEY = ["system-monitor"] as const;
+export const BOTTLENECK_AUDIT_QUERY_KEY = ["bottleneck-audit"] as const;
 
 export function useSystemMonitorQuery() {
   return useQuery({
@@ -95,6 +102,65 @@ export function useRestartFinderMutation() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: DISK_STATS_QUERY_KEY });
+    },
+  });
+}
+
+export function useBottleneckAuditQuery(enabled: boolean = true) {
+  return useQuery({
+    queryKey: BOTTLENECK_AUDIT_QUERY_KEY,
+    queryFn: async () => {
+      return await safeInvoke<MacOptimizationReport>("run_bottleneck_audit");
+    },
+    enabled,
+    staleTime: 1000 * 60 * 2,
+  });
+}
+
+export function useApplyLightweightTweakMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      tweakId,
+      enable,
+    }: {
+      tweakId: string;
+      enable: boolean;
+    }) => {
+      return await safeInvoke<LightweightTweaksState>("apply_lightweight_tweak", {
+        tweakId,
+        enable,
+      });
+    },
+    onSuccess: (updatedTweaks) => {
+      queryClient.setQueryData<MacOptimizationReport | undefined>(
+        BOTTLENECK_AUDIT_QUERY_KEY,
+        (prev) => (prev ? { ...prev, tweaks: updatedTweaks } : prev)
+      );
+      queryClient.invalidateQueries({ queryKey: BOTTLENECK_AUDIT_QUERY_KEY });
+    },
+  });
+}
+
+export function useApplyLightweightPresetMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (enableAll: boolean) => {
+      return await safeInvoke<LightweightTweaksState>(
+        "apply_lightweight_preset",
+        { enableAll }
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: BOTTLENECK_AUDIT_QUERY_KEY });
+    },
+  });
+}
+
+export function useOpenSystemSettingsMutation() {
+  return useMutation({
+    mutationFn: async (pane: string) => {
+      return await safeInvoke<void>("open_system_settings_pane", { pane });
     },
   });
 }

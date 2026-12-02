@@ -1,5 +1,12 @@
 import React from "react";
-import { useDeveloperJunkQuery, useScanProjectArtifactsMutation } from "../api";
+import {
+  useDeveloperJunkQuery,
+  useScanProjectArtifactsMutation,
+  useRuntimeVersionsQuery,
+  useShellProfileQuery,
+} from "../api";
+import { RuntimeVersionsPanel } from "./RuntimeVersionsPanel";
+import { ShellProfilerPanel } from "./ShellProfilerPanel";
 import { useCleanMutation } from "@/features/smart-scan/api";
 import { useAppStore } from "@/stores/useAppStore";
 import { useItemSelection } from "@/hooks/useItemSelection";
@@ -25,12 +32,15 @@ const ARTIFACT_OPTIONS = [
 ] as const;
 
 export const DeveloperJunkView: React.FC = () => {
+  const [sectionTab, setSectionTab] = React.useState<"caches" | "runtimes" | "shell">("caches");
   const {
     data: summary,
     isLoading,
     refetch,
     isRefetching,
   } = useDeveloperJunkQuery();
+  const { data: runtimes = [] } = useRuntimeVersionsQuery(true);
+  const { data: shellProfile } = useShellProfileQuery(sectionTab === "shell");
   const cleanMutation = useCleanMutation();
   const scanArtifactsMutation = useScanProjectArtifactsMutation();
   const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
@@ -81,6 +91,19 @@ export const DeveloperJunkView: React.FC = () => {
   const categories = React.useMemo(
     () => buildCategoryTabs(allItems),
     [allItems]
+  );
+
+  const primaryTabs = React.useMemo(
+    () => [
+      { id: "caches", label: "Caches & Artifacts", count: allItems.length },
+      { id: "runtimes", label: "Runtime Versions", count: runtimes.length },
+      {
+        id: "shell",
+        label: "Shell Optimizer",
+        count: shellProfile?.bottlenecks.length,
+      },
+    ],
+    [allItems.length, runtimes.length, shellProfile?.bottlenecks.length]
   );
 
   const toggleArtifactType = (id: string) => {
@@ -176,33 +199,54 @@ export const DeveloperJunkView: React.FC = () => {
         icon={Terminal}
         iconColor="text-[#bf5af2]"
         iconBg="bg-[#bf5af2]/12 border-[#bf5af2]/20"
-        title="Developer Artifacts"
-        description="Clean Xcode DerivedData, iOS simulators, package caches, and local node_modules."
+        title="Developer Artifacts & Runtimes"
+        description="Clean Xcode, AI/MCP caches, project builds, old NVM/Rustup/SDKMAN versions, and optimize ~/.zshrc."
         actions={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => refetch()}
-              isLoading={isLoading || isRefetching}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Rescan
-            </Button>
+          sectionTab === "caches" ? (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => refetch()}
+                isLoading={isLoading || isRefetching}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Rescan
+              </Button>
 
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handleCleanSelected}
-              disabled={selectedCount === 0 || cleanMutation.isPending}
-              isLoading={cleanMutation.isPending}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clean ({formatBytes(totalSelectedBytes)})
-            </Button>
-          </>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleCleanSelected}
+                disabled={selectedCount === 0 || cleanMutation.isPending}
+                isLoading={cleanMutation.isPending}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Clean ({formatBytes(totalSelectedBytes)})
+              </Button>
+            </>
+          ) : undefined
         }
       />
+
+      <div className="flex-shrink-0">
+        <CategoryTabs
+          tabs={primaryTabs}
+          activeTab={sectionTab}
+          onChange={(id) => setSectionTab(id as "caches" | "runtimes" | "shell")}
+        />
+      </div>
+
+      {sectionTab === "runtimes" ? (
+        <div className="flex-1 overflow-y-auto mac-scroll">
+          <RuntimeVersionsPanel />
+        </div>
+      ) : sectionTab === "shell" ? (
+        <div className="flex-1 overflow-y-auto mac-scroll">
+          <ShellProfilerPanel />
+        </div>
+      ) : (
+        <>
 
       {statusMessage && (
         <ErrorBanner
@@ -300,11 +344,11 @@ export const DeveloperJunkView: React.FC = () => {
         {isLoading || isRefetching ? (
           <LoadingState
             title="Scanning Developer Environments"
-            label="Inspecting Xcode DerivedData, Cargo, and package registries…"
+            label="Inspecting Xcode DerivedData, AI/MCP caches, Cargo, and package registries…"
             stages={[
               "Inspecting Xcode DerivedData, Archives & ModuleCache…",
-              "Analyzing iOS & watchOS DeviceSupport symbols…",
-              "Scanning Homebrew download caches…",
+              "Analyzing iOS & Android SDK artifacts…",
+              "Scanning AI & MCP tool caches (Codex, Codeium, Sonar, DevTools MCP)…",
               "Checking NPM, Yarn, Pnpm, Bun & Cargo registries…",
               "Calculating recoverable developer storage…",
             ]}
@@ -319,10 +363,12 @@ export const DeveloperJunkView: React.FC = () => {
             totalBytes={filteredTotalBytes}
             badgeVariant="purple"
             emptyTitle="Dev Caches Clean"
-            emptyDescription="No Xcode or package manager caches are currently taking up space."
+            emptyDescription="No Xcode, AI tooling, or package manager caches are currently taking up space."
           />
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };

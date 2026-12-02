@@ -350,14 +350,22 @@ function getMockDataForCommand<T>(cmd: string, _args?: Record<string, unknown>):
           label: "com.google.keystone.agent",
           scope: "User",
           is_enabled: true,
+          program_path: "/Library/Google/GoogleSoftwareUpdate/GoogleSoftwareUpdate.bundle",
+          is_orphan: false,
+          is_running: false,
+          last_exit_status: 0,
         },
         {
-          id: "startup-spotify-webhelper",
-          name: "Spotify Web Helper",
-          path: "/Users/user/Library/LaunchAgents/com.spotify.webhelper.plist",
-          label: "com.spotify.webhelper",
-          scope: "User",
-          is_enabled: false,
+          id: "startup-zoom-orphan",
+          name: "Zoom Updater",
+          path: "/Library/LaunchAgents/us.zoom.updater.plist",
+          label: "us.zoom.updater",
+          scope: "System",
+          is_enabled: true,
+          program_path: "/Applications/zoom.us.app/Contents/Frameworks/ZoomUpdater.app",
+          is_orphan: true,
+          is_running: false,
+          last_exit_status: 78,
         },
       ] as unknown as T;
 
@@ -854,6 +862,173 @@ function getMockDataForCommand<T>(cmd: string, _args?: Record<string, unknown>):
             is_protected: false,
           },
         ],
+        top_apps: [
+          {
+            app_name: "Google Chrome.app",
+            process_count: 8,
+            memory_bytes: 1850000000,
+            cpu_usage: 16.4,
+            primary_pid: 1420,
+            is_protected: false,
+          },
+          {
+            app_name: "Visual Studio Code.app",
+            process_count: 6,
+            memory_bytes: 1120000000,
+            cpu_usage: 6.2,
+            primary_pid: 2811,
+            is_protected: false,
+          },
+        ],
+      } as unknown as T;
+
+    case "scan_brew_services":
+      return [
+        {
+          name: "postgresql@15",
+          status: "started",
+          user: "user",
+          plist_path: "/Users/user/Library/LaunchAgents/sh.brew.postgresql@15.plist",
+          is_running: true,
+        },
+        {
+          name: "redis",
+          status: "none",
+          user: null,
+          plist_path: null,
+          is_running: false,
+        },
+      ] as unknown as T;
+
+    case "toggle_brew_service":
+      return "Brew service updated" as unknown as T;
+
+    case "scan_background_extensions":
+      return [
+        {
+          id: "hal-steam-mic",
+          kind: "audio_driver",
+          name: "SteamStreamingMicrophone",
+          identifier: "SteamStreamingMicrophone.driver",
+          path: "/Library/Audio/Plug-Ins/HAL/SteamStreamingMicrophone.driver",
+          status: "Loaded in CoreAudio",
+          is_orphan: true,
+          can_delete: true,
+        },
+        {
+          id: "sysext-proton",
+          kind: "network_extension",
+          name: "Protonvpn Mac WireGuard-Extension",
+          identifier: "ch.protonvpn.mac.WireGuard-Extension",
+          path: null,
+          status: "activated enabled",
+          is_orphan: true,
+          can_delete: false,
+        },
+      ] as unknown as T;
+
+    case "remove_background_extension":
+    case "open_system_settings_pane":
+      return undefined as unknown as T;
+
+    case "scan_runtime_versions":
+      return [
+        {
+          id: "runtime-nvm-v22.16.0",
+          manager: "nvm",
+          name: "Node.js v22.16.0",
+          path: "/Users/user/.nvm/versions/node/v22.16.0",
+          size_bytes: 245000000,
+          is_active: true,
+        },
+        {
+          id: "runtime-nvm-v16.20.1",
+          manager: "nvm",
+          name: "Node.js v16.20.1",
+          path: "/Users/user/.nvm/versions/node/v16.20.1",
+          size_bytes: 215000000,
+          is_active: false,
+        },
+      ] as unknown as T;
+
+    case "run_bottleneck_audit":
+      return {
+        health_score: 68,
+        issues: [
+          {
+            id: "visual-effects-default",
+            severity: "warning",
+            category: "visual",
+            title: "macOS Blur & Window Animations Enabled",
+            detail: "Transparency blur and animations increase WindowServer GPU & RAM overhead.",
+            recommendation: "Enable Lightweight Mode to make UI transitions instant.",
+            action_type: "action:lightweight-mode",
+          },
+        ],
+        battery: {
+          cycle_count: 420,
+          max_capacity_pct: 84,
+          condition: "Normal",
+          charge_pct: 78,
+          power_source: "AC Power",
+        },
+        power_assertions: [],
+        rosetta_apps: [
+          {
+            name: "VLC",
+            path: "/Applications/VLC.app",
+            size_bytes: 165000000,
+            arch: "x86_64 (Rosetta 2)",
+          },
+        ],
+        tweaks: {
+          reduce_motion: false,
+          reduce_transparency: false,
+          disable_window_animations: false,
+          instant_dock: false,
+          power_nap_enabled: true,
+          low_power_mode_battery: false,
+          spotlight_indexing_enabled: true,
+        },
+        orphan_startup_count: 1,
+        crash_loop_count: 1,
+        running_brew_services: 1,
+      } as unknown as T;
+
+    case "apply_lightweight_tweak":
+    case "apply_lightweight_preset":
+      return {
+        reduce_motion: true,
+        reduce_transparency: true,
+        disable_window_animations: true,
+        instant_dock: true,
+        power_nap_enabled: false,
+        low_power_mode_battery: false,
+        spotlight_indexing_enabled: true,
+      } as unknown as T;
+
+    case "analyze_shell_profile":
+    case "optimize_shell_profile":
+    case "restore_shell_profile":
+      return {
+        zshrc_path: "/Users/user/.zshrc",
+        exists: true,
+        startup_ms: cmd === "optimize_shell_profile" ? 140 : 1180,
+        bottlenecks:
+          cmd === "optimize_shell_profile"
+            ? []
+            : [
+                {
+                  id: "eager-nvm",
+                  line_number: 117,
+                  severity: "high",
+                  title: "Eager NVM Initialization (+350–600ms)",
+                  detail: "Lazy-loading nvm speeds up every new terminal tab.",
+                },
+              ],
+        duplicate_path_count: cmd === "optimize_shell_profile" ? 0 : 3,
+        can_auto_optimize: cmd !== "optimize_shell_profile",
+        has_backup: cmd === "optimize_shell_profile",
       } as unknown as T;
 
     default:

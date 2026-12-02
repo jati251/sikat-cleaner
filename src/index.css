@@ -195,3 +195,15 @@ dialog::backdrop {
   background-color: rgba(4, 8, 18, 0.68);
   backdrop-filter: blur(12px);
 }
+
+/* Native HTML switch control (Safari/macOS WebKit 17.4+) with accent-color */
+input[type="checkbox"][switch] {
+  accent-color: #30d158;
+  margin: 0;
+  cursor: pointer;
+}
+
+input[type="checkbox"][switch]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

@@ -4,6 +4,7 @@ pub mod disk_util;
 pub mod duplicates;
 pub mod large_files;
 pub mod lens;
+pub mod optimizer;
 pub mod privacy;
 pub mod startup;
 pub mod system_info;

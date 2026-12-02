@@ -1,9 +1,10 @@
 use crate::cleaner::disk_util::{expand_path, get_path_size, is_safe_to_delete};
 use crate::cleaner::system_junk::{build_summary, empty_summary};
-use crate::models::{CleanItem, ScanSummary};
+use crate::models::{CleanItem, RuntimeVersionItem, ScanSummary};
 use rayon::prelude::*;
+use std::collections::HashSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
 struct StaticDevTarget {
@@ -308,6 +309,96 @@ const STATIC_DEV_TARGETS: &[StaticDevTarget] = &[
         description: "Cached Electron framework zips used during local builds",
         icon: "layers",
     },
+    // Modern AI Tools & MCP Caches
+    StaticDevTarget {
+        id: "codex-runtimes-cache",
+        rel_path: ".cache/codex-runtimes",
+        title: "Codex Runtimes Cache",
+        category: "AI & Tooling Caches",
+        description: "Downloaded runtime binaries cached by Codex CLI",
+        icon: "terminal",
+    },
+    StaticDevTarget {
+        id: "chrome-devtools-mcp-cache",
+        rel_path: ".cache/chrome-devtools-mcp",
+        title: "Chrome DevTools MCP Cache",
+        category: "AI & Tooling Caches",
+        description: "Cached browser/MCP binaries for Chrome DevTools MCP server",
+        icon: "globe",
+    },
+    StaticDevTarget {
+        id: "codeium-cache",
+        rel_path: ".codeium",
+        title: "Codeium AI Local Data",
+        category: "AI & Tooling Caches",
+        description: "Local language server binaries and caches for Codeium",
+        icon: "code-2",
+    },
+    StaticDevTarget {
+        id: "sonarlint-cache",
+        rel_path: ".sonarlint",
+        title: "SonarLint Analyzer Cache",
+        category: "AI & Tooling Caches",
+        description: "Cached static analysis plugins and work directories for SonarLint",
+        icon: "code-2",
+    },
+    StaticDevTarget {
+        id: "sonar-cache",
+        rel_path: ".sonar",
+        title: "Sonar Scanner Cache",
+        category: "AI & Tooling Caches",
+        description: "Downloaded SonarQube scanner libraries in ~/.sonar",
+        icon: "code-2",
+    },
+    StaticDevTarget {
+        id: "continue-ai-cache",
+        rel_path: ".continue",
+        title: "Continue AI Extension Cache",
+        category: "AI & Tooling Caches",
+        description: "Indexes and cached state for Continue AI coding assistant",
+        icon: "code-2",
+    },
+    StaticDevTarget {
+        id: "tabnine-cache",
+        rel_path: ".tabnine",
+        title: "Tabnine Local AI Cache",
+        category: "AI & Tooling Caches",
+        description: "Cached local autocomplete binaries and model weights for Tabnine",
+        icon: "code-2",
+    },
+    StaticDevTarget {
+        id: "gitkraken-shipit-cache",
+        rel_path: "Library/Caches/com.axosoft.gitkraken.ShipIt",
+        title: "GitKraken Updater Cache",
+        category: "IDE & Editor Caches",
+        description: "Downloaded Squirrel/ShipIt update packages for GitKraken",
+        icon: "package",
+    },
+    // Mobile & Android SDK Artifacts
+    StaticDevTarget {
+        id: "expo-cache",
+        rel_path: ".expo",
+        title: "Expo CLI & Metro Cache",
+        category: "Mobile & SDKs",
+        description: "Cached Expo native tools, simulator binaries, and bundler data",
+        icon: "smartphone",
+    },
+    StaticDevTarget {
+        id: "android-system-images",
+        rel_path: "Library/Android/sdk/system-images",
+        title: "Android Emulator System Images",
+        category: "Mobile & SDKs",
+        description: "Heavy AVD OS images (review before removing if you use Android Emulator)",
+        icon: "smartphone",
+    },
+    StaticDevTarget {
+        id: "android-ndk",
+        rel_path: "Library/Android/sdk/ndk",
+        title: "Android NDK Toolchains",
+        category: "Mobile & SDKs",
+        description: "Native C/C++ Android NDK bundles (review before removing)",
+        icon: "smartphone",
+    },
 ];
 
 pub fn scan_developer_junk() -> ScanSummary {
@@ -411,8 +502,17 @@ pub fn scan_developer_junk() -> ScanSummary {
             let size = get_path_size(&path);
             if size > 1024 * 1024 {
                 let path_str = path.to_string_lossy().to_string();
-                // Xcode Archives (dSYMs) and PNPM Store (can back global pnpm binaries) require manual review
-                let is_review_item = target.id == "xcode-archives" || target.id == "pnpm-store";
+                // Review-required items that could impact active mobile builds or global stores
+                let is_review_item = matches!(
+                    target.id,
+                    "xcode-archives"
+                        | "pnpm-store"
+                        | "android-system-images"
+                        | "android-ndk"
+                        | "codeium-cache"
+                        | "continue-ai-cache"
+                        | "tabnine-cache"
+                );
                 let safe = is_safe_to_delete(&path_str) && !is_review_item;
                 Some(CleanItem {
                     id: target.id.to_string(),
@@ -432,7 +532,210 @@ pub fn scan_developer_junk() -> ScanSummary {
 
     items.extend(static_items);
 
+    // 4. Orphaned system-wide CoreSimulator when Xcode is NOT installed
+    let sys_coresim = Path::new("/Library/Developer/CoreSimulator");
+    if sys_coresim.exists() && !Path::new("/Applications/Xcode.app").exists() {
+        let size = get_path_size(sys_coresim);
+        if size > 10 * 1024 * 1024 {
+            items.push(CleanItem {
+                id: "orphan-system-coresimulator".to_string(),
+                title: "Orphaned iOS Simulator Runtimes (No Xcode)".to_string(),
+                category: "Xcode Junk".to_string(),
+                path: sys_coresim.to_string_lossy().to_string(),
+                size_bytes: size,
+                is_safe_to_delete: false, // Requires review/admin privileges
+                description: "Leftover CoreSimulator images in /Library/Developer without Xcode.app installed".to_string(),
+                icon: Some("smartphone".to_string()),
+            });
+        }
+    }
+
     build_summary(items)
+}
+
+/// Scan installed versions across NVM, Rustup, and SDKMAN so users can safely prune
+/// unused older runtimes while protecting currently active/default versions.
+pub fn scan_runtime_versions() -> Vec<RuntimeVersionItem> {
+    let Some(home) = dirs::home_dir() else {
+        return Vec::new();
+    };
+
+    let mut versions: Vec<RuntimeVersionItem> = Vec::new();
+
+    // 1. NVM Node.js versions (~/.nvm/versions/node/*)
+    let nvm_nodes = home.join(".nvm/versions/node");
+    if nvm_nodes.is_dir() {
+        let mut active_nvm: HashSet<String> = HashSet::new();
+        if let Ok(def) = fs::read_to_string(home.join(".nvm/alias/default")) {
+            let trimmed = def.trim().to_string();
+            if !trimmed.is_empty() {
+                active_nvm.insert(trimmed.clone());
+                if !trimmed.starts_with('v') {
+                    active_nvm.insert(format!("v{}", trimmed));
+                }
+            }
+        }
+        // Also detect active `node -v` if available
+        if let Ok(out) = std::process::Command::new("/usr/bin/env")
+            .args(["node", "-v"])
+            .output()
+        {
+            if out.status.success() {
+                let ver = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if !ver.is_empty() {
+                    active_nvm.insert(ver);
+                }
+            }
+        }
+
+        if let Ok(entries) = fs::read_dir(&nvm_nodes) {
+            let dir_entries: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect();
+
+            let nvm_items: Vec<RuntimeVersionItem> = dir_entries
+                .into_par_iter()
+                .filter_map(|p| {
+                    let name = p.file_name()?.to_string_lossy().to_string();
+                    if name.starts_with('.') {
+                        return None;
+                    }
+                    let size = get_path_size(&p);
+                    if size < 1024 * 1024 {
+                        return None;
+                    }
+                    let is_active = active_nvm.iter().any(|a| {
+                        name == *a
+                            || (a.len() >= 2 && name.starts_with(&format!("{}.", a)))
+                            || name.starts_with(&format!("v{}.", a))
+                    });
+                    let path_str = p.to_string_lossy().to_string();
+                    Some(RuntimeVersionItem {
+                        id: format!("runtime-nvm-{}", name),
+                        manager: "nvm".to_string(),
+                        name: format!("Node.js {}", name),
+                        path: path_str,
+                        size_bytes: size,
+                        is_active,
+                    })
+                })
+                .collect();
+
+            versions.extend(nvm_items);
+        }
+    }
+
+    // 2. Rustup toolchains (~/.rustup/toolchains/*)
+    let rustup_dir = home.join(".rustup/toolchains");
+    if rustup_dir.is_dir() {
+        let default_toolchain = fs::read_to_string(home.join(".rustup/settings.toml"))
+            .ok()
+            .and_then(|content| {
+                content.lines().find_map(|line| {
+                    let trimmed = line.trim();
+                    trimmed
+                        .strip_prefix("default_toolchain")
+                        .and_then(|r| r.split_once('='))
+                        .map(|(_, v)| v.trim().trim_matches('"').to_string())
+                })
+            });
+
+        if let Ok(entries) = fs::read_dir(&rustup_dir) {
+            let dir_entries: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect();
+
+            let rust_items: Vec<RuntimeVersionItem> = dir_entries
+                .into_par_iter()
+                .filter_map(|p| {
+                    let name = p.file_name()?.to_string_lossy().to_string();
+                    if name.starts_with('.') {
+                        return None;
+                    }
+                    let size = get_path_size(&p);
+                    if size < 1024 * 1024 {
+                        return None;
+                    }
+                    let is_active = default_toolchain
+                        .as_deref()
+                        .map(|d| d == name || name.starts_with(d))
+                        .unwrap_or(false);
+                    Some(RuntimeVersionItem {
+                        id: format!("runtime-rustup-{}", name),
+                        manager: "rustup".to_string(),
+                        name: format!("Rust {}", name),
+                        path: p.to_string_lossy().to_string(),
+                        size_bytes: size,
+                        is_active,
+                    })
+                })
+                .collect();
+
+            versions.extend(rust_items);
+        }
+    }
+
+    // 3. SDKMAN candidates (~/.sdkman/candidates/<tool>/<version>)
+    let sdkman_dir = home.join(".sdkman/candidates");
+    if sdkman_dir.is_dir() {
+        if let Ok(tool_entries) = fs::read_dir(&sdkman_dir) {
+            for tool_entry in tool_entries.flatten() {
+                let tool_path = tool_entry.path();
+                if !tool_path.is_dir() {
+                    continue;
+                }
+                let tool_name = tool_entry.file_name().to_string_lossy().to_string();
+                let current_target = fs::read_link(tool_path.join("current"))
+                    .ok()
+                    .and_then(|t| t.file_name().map(|n| n.to_string_lossy().to_string()));
+
+                if let Ok(ver_entries) = fs::read_dir(&tool_path) {
+                    let ver_paths: Vec<PathBuf> = ver_entries
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| {
+                            let is_link = fs::symlink_metadata(p)
+                                .map(|m| m.file_type().is_symlink())
+                                .unwrap_or(false);
+                            !is_link && p.is_dir()
+                        })
+                        .collect();
+
+                    let sdk_items: Vec<RuntimeVersionItem> = ver_paths
+                        .into_par_iter()
+                        .filter_map(|p| {
+                            let ver = p.file_name()?.to_string_lossy().to_string();
+                            if ver.starts_with('.') || ver == "current" {
+                                return None;
+                            }
+                            let size = get_path_size(&p);
+                            if size < 1024 * 1024 {
+                                return None;
+                            }
+                            let is_active = current_target.as_deref() == Some(ver.as_str());
+                            Some(RuntimeVersionItem {
+                                id: format!("runtime-sdkman-{}-{}", tool_name, ver),
+                                manager: "sdkman".to_string(),
+                                name: format!("{} {}", tool_name, ver),
+                                path: p.to_string_lossy().to_string(),
+                                size_bytes: size,
+                                is_active,
+                            })
+                        })
+                        .collect();
+
+                    versions.extend(sdk_items);
+                }
+            }
+        }
+    }
+
+    versions.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+    versions
 }
 
 /// Scan project directories for build/dependency artifact folders

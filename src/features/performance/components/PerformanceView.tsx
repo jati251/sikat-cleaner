@@ -3,6 +3,7 @@ import {
   useSystemMonitorQuery,
   useMemoryStatsQuery,
   useDiskStatsQuery,
+  useBottleneckAuditQuery,
   usePurgeMemoryMutation,
   useFlushDnsMutation,
   useRebuildQuickLookMutation,
@@ -10,7 +11,9 @@ import {
   useRestartFinderMutation,
   useTerminateProcessMutation,
 } from "../api";
+import { OptimizerPanel } from "./OptimizerPanel";
 import { ViewHeader } from "@/components/ui/ViewHeader";
+import { CategoryTabs } from "@/components/ui/CategoryTabs";
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Badge } from "@/components/ui/Badge";
@@ -96,6 +99,7 @@ export const PerformanceView: React.FC = () => {
   } = useSystemMonitorQuery();
   const { data: fallbackMemStats } = useMemoryStatsQuery();
   const { data: diskStats = [] } = useDiskStatsQuery();
+  const { data: auditPreview } = useBottleneckAuditQuery(true);
   const purgeMutation = usePurgeMemoryMutation();
   const flushDnsMutation = useFlushDnsMutation();
   const quickLookMutation = useRebuildQuickLookMutation();
@@ -103,6 +107,8 @@ export const PerformanceView: React.FC = () => {
   const restartFinderMutation = useRestartFinderMutation();
   const terminateMutation = useTerminateProcessMutation();
 
+  const [activeTab, setActiveTab] = React.useState<"monitor" | "optimizer">("monitor");
+  const [consumerView, setConsumerView] = React.useState<"apps" | "processes">("apps");
   const [completedTask, setCompletedTask] = React.useState<string | null>(null);
   const [statusBanner, setStatusBanner] = React.useState<{
     text: string;
@@ -219,6 +225,33 @@ export const PerformanceView: React.FC = () => {
       .slice(0, 12);
   }, [monitor?.top_processes, procSort, procSearch]);
 
+  const sortedApps = React.useMemo(() => {
+    let list = monitor?.top_apps ?? [];
+    if (procSearch.trim()) {
+      const q = procSearch.toLowerCase();
+      list = list.filter((a) => a.app_name.toLowerCase().includes(q));
+    }
+    return [...list]
+      .sort((a, b) =>
+        procSort === "memory"
+          ? b.memory_bytes - a.memory_bytes
+          : b.cpu_usage - a.cpu_usage
+      )
+      .slice(0, 12);
+  }, [monitor?.top_apps, procSort, procSearch]);
+
+  const sectionTabs = React.useMemo(
+    () => [
+      { id: "monitor", label: "Live Monitor" },
+      {
+        id: "optimizer",
+        label: "Bottleneck Doctor & Optimizer",
+        count: auditPreview?.issues.length,
+      },
+    ],
+    [auditPreview?.issues.length]
+  );
+
   return (
     <div className="h-full flex flex-col px-5 py-4 space-y-4 overflow-y-auto mac-scroll relative">
       <OperationProgressModal
@@ -240,8 +273,8 @@ export const PerformanceView: React.FC = () => {
         icon={Activity}
         iconColor="text-[#30d158]"
         iconBg="bg-[#30d158]/12 border-[#30d158]/20"
-        title="System Monitor & Maintenance"
-        description="Real-time CPU, RAM, network, heavy consumers, storage health, and macOS maintenance."
+        title="System Monitor & Optimizer"
+        description="Real-time CPU, RAM, app footprints, bottleneck audit, and Lightweight Mode tweaks."
         actions={
           <Badge variant="emerald">
             <span className="w-1.5 h-1.5 rounded-full bg-[#30d158] animate-pulse" />
@@ -249,6 +282,19 @@ export const PerformanceView: React.FC = () => {
           </Badge>
         }
       />
+
+      <div className="flex-shrink-0">
+        <CategoryTabs
+          tabs={sectionTabs}
+          activeTab={activeTab}
+          onChange={(id) => setActiveTab(id as "monitor" | "optimizer")}
+        />
+      </div>
+
+      {activeTab === "optimizer" ? (
+        <OptimizerPanel />
+      ) : (
+        <>
 
       {monitorError && (
         <ErrorBanner
@@ -400,19 +446,45 @@ export const PerformanceView: React.FC = () => {
         </div>
       </div>
 
-      {/* Heavy Consumers (Top Processes) */}
+      {/* Heavy Consumers (Grouped by App or Individual Processes) */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <h3 className="text-[11.5px] font-semibold text-white/55">
-            Heavy Consumers (Top Running Processes)
-          </h3>
+          <div className="flex items-center gap-2.5">
+            <h3 className="text-[11.5px] font-semibold text-white/55">
+              Heavy Consumers
+            </h3>
+            <div className="flex items-center bg-black/25 p-0.5 rounded-[6px] border border-white/[0.08] text-[11px]">
+              <button
+                type="button"
+                onClick={() => setConsumerView("apps")}
+                className={`px-2 py-0.5 rounded-[4px] cursor-pointer transition-colors ${
+                  consumerView === "apps"
+                    ? "bg-white/[0.12] text-white font-medium"
+                    : "text-white/50 hover:text-white/85"
+                }`}
+              >
+                By App
+              </button>
+              <button
+                type="button"
+                onClick={() => setConsumerView("processes")}
+                className={`px-2 py-0.5 rounded-[4px] cursor-pointer transition-colors ${
+                  consumerView === "processes"
+                    ? "bg-white/[0.12] text-white font-medium"
+                    : "text-white/50 hover:text-white/85"
+                }`}
+              >
+                By Process
+              </button>
+            </div>
+          </div>
 
           <div className="flex items-center gap-2">
             <div className="relative">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-white/35 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Filter process…"
+                placeholder={consumerView === "apps" ? "Filter app…" : "Filter process…"}
                 value={procSearch}
                 onChange={(e) => setProcSearch(e.target.value)}
                 className="h-6 w-36 bg-black/25 border border-white/[0.09] rounded-[6px] pl-6 pr-2 text-[11.5px] text-white/85 placeholder-white/30 focus:outline-none focus:border-[#0a84ff]"
@@ -448,14 +520,71 @@ export const PerformanceView: React.FC = () => {
 
         <div className="mac-group divide-y divide-white/[0.05] overflow-hidden">
           <div className="grid grid-cols-[1fr_70px_75px_85px_72px] px-3.5 py-1.5 text-[10.5px] text-white/40 bg-white/[0.02]">
-            <span>Process</span>
-            <span className="text-right">PID</span>
+            <span>{consumerView === "apps" ? "Application Bundle" : "Process"}</span>
+            <span className="text-right">{consumerView === "apps" ? "Procs" : "PID"}</span>
             <span className="text-right">CPU</span>
             <span className="text-right">Memory</span>
             <span className="text-right">Action</span>
           </div>
 
-          {sortedProcesses.length === 0 ? (
+          {consumerView === "apps" ? (
+            sortedApps.length === 0 ? (
+              <div className="px-3.5 py-5 text-center text-[12px] text-white/45">
+                {isMonitorLoading
+                  ? "Loading running applications…"
+                  : "No matching applications found."}
+              </div>
+            ) : (
+              sortedApps.map((app) => (
+                <div
+                  key={app.app_name}
+                  className="grid grid-cols-[1fr_70px_75px_85px_72px] items-center px-3.5 py-2 text-[12px] hover:bg-white/[0.03] transition-colors tabular-nums"
+                >
+                  <div className="flex items-center gap-2 min-w-0 pr-2">
+                    <span className="text-white/90 font-medium truncate">
+                      {app.app_name}
+                    </span>
+                    {app.is_protected && (
+                      <Badge variant="neutral" className="text-[9.5px] py-0">
+                        System
+                      </Badge>
+                    )}
+                  </div>
+                  <span className="text-right text-white/45 font-mono text-[11px]">
+                    {app.process_count}
+                  </span>
+                  <span
+                    className={`text-right font-medium ${
+                      app.cpu_usage > 30 ? "text-[#ff9f0a]" : "text-white/75"
+                    }`}
+                  >
+                    {app.cpu_usage.toFixed(1)}%
+                  </span>
+                  <span className="text-right text-[#5ac8fa] font-medium">
+                    {formatBytes(app.memory_bytes)}
+                  </span>
+                  <div className="flex justify-end">
+                    {!app.is_protected ? (
+                      <button
+                        type="button"
+                        disabled={
+                          terminateMutation.isPending &&
+                          terminateMutation.variables === app.primary_pid
+                        }
+                        onClick={() => handleQuitProcess(app.primary_pid, app.app_name)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[11px] text-white/60 hover:text-[#ff6961] hover:bg-[#ff453a]/15 border border-transparent hover:border-[#ff453a]/30 cursor-pointer transition-colors"
+                      >
+                        <XCircle className="h-3 w-3" />
+                        Quit
+                      </button>
+                    ) : (
+                      <span className="text-[10.5px] text-white/25">—</span>
+                    )}
+                  </div>
+                </div>
+              ))
+            )
+          ) : sortedProcesses.length === 0 ? (
             <div className="px-3.5 py-5 text-center text-[12px] text-white/45">
               {isMonitorLoading
                 ? "Loading running processes…"
@@ -727,6 +856,8 @@ export const PerformanceView: React.FC = () => {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

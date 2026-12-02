@@ -1,8 +1,14 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { safeInvoke } from "@/services/tauriClient";
-import { StartupItem } from "@/types";
+import {
+  StartupItem,
+  BrewServiceItem,
+  BackgroundExtensionItem,
+} from "@/types";
 
 export const STARTUP_ITEMS_QUERY_KEY = ["startup-items"] as const;
+export const BREW_SERVICES_QUERY_KEY = ["brew-services"] as const;
+export const BACKGROUND_EXTENSIONS_QUERY_KEY = ["background-extensions"] as const;
 
 export function useStartupItemsQuery() {
   return useQuery({
@@ -36,6 +42,57 @@ export function useRemoveStartupItemMutation() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: STARTUP_ITEMS_QUERY_KEY });
+    },
+  });
+}
+
+export function useBrewServicesQuery(enabled: boolean = true) {
+  return useQuery({
+    queryKey: BREW_SERVICES_QUERY_KEY,
+    queryFn: async () => {
+      return await safeInvoke<BrewServiceItem[]>("scan_brew_services");
+    },
+    enabled,
+    staleTime: 1000 * 60 * 2,
+  });
+}
+
+export function useToggleBrewServiceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ name, start }: { name: string; start: boolean }) => {
+      return await safeInvoke<string>("toggle_brew_service", { name, start });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: BREW_SERVICES_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: STARTUP_ITEMS_QUERY_KEY });
+    },
+  });
+}
+
+export function useBackgroundExtensionsQuery(enabled: boolean = true) {
+  return useQuery({
+    queryKey: BACKGROUND_EXTENSIONS_QUERY_KEY,
+    queryFn: async () => {
+      return await safeInvoke<BackgroundExtensionItem[]>(
+        "scan_background_extensions"
+      );
+    },
+    enabled,
+    staleTime: 1000 * 60 * 3,
+  });
+}
+
+export function useRemoveBackgroundExtensionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (path: string) => {
+      return await safeInvoke<void>("remove_background_extension", { path });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: BACKGROUND_EXTENSIONS_QUERY_KEY,
+      });
     },
   });
 }

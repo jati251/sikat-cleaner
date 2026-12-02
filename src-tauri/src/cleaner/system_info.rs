@@ -1,4 +1,7 @@
-use crate::models::{DiskStats, MemoryStats, ProcessInfo, SystemMonitorSnapshot};
+use crate::models::{
+    AppResourceUsage, DiskStats, MemoryStats, ProcessInfo, SystemMonitorSnapshot,
+};
+use std::collections::HashMap;
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
@@ -133,27 +136,62 @@ pub fn get_system_monitor() -> SystemMonitorSnapshot {
     let os_version = System::long_os_version().unwrap_or_else(|| "macOS".to_string());
     let host_name = System::host_name().unwrap_or_else(|| "Mac".to_string());
 
-    let mut procs: Vec<ProcessInfo> = state
-        .sys
-        .processes()
-        .iter()
-        .map(|(pid, proc_item)| {
-            let pid_u32 = pid.as_u32();
-            let name = proc_item.name().to_string_lossy().to_string();
-            let is_protected = is_protected_process(pid_u32, &name);
-            ProcessInfo {
-                pid: pid_u32,
-                name,
-                cpu_usage: proc_item.cpu_usage(),
-                memory_bytes: proc_item.memory(),
+    let mut procs: Vec<ProcessInfo> = Vec::new();
+    let mut app_groups: HashMap<String, AppResourceUsage> = HashMap::new();
+
+    for (pid, proc_item) in state.sys.processes() {
+        let pid_u32 = pid.as_u32();
+        let name = proc_item.name().to_string_lossy().to_string();
+        let mem = proc_item.memory();
+        let cpu = proc_item.cpu_usage();
+        let is_protected = is_protected_process(pid_u32, &name);
+
+        // Group helper processes into parent .app bundle when executable resides inside *.app
+        let group_name = proc_item
+            .exe()
+            .and_then(|exe_path| {
+                let exe_str = exe_path.to_string_lossy();
+                let app_idx = exe_str.find(".app/")?;
+                let prefix = &exe_str[..app_idx + 4];
+                prefix.rsplit('/').next().map(|s| s.to_string())
+            })
+            .unwrap_or_else(|| name.clone());
+
+        let entry = app_groups
+            .entry(group_name.clone())
+            .or_insert_with(|| AppResourceUsage {
+                app_name: group_name,
+                process_count: 0,
+                memory_bytes: 0,
+                cpu_usage: 0.0,
+                primary_pid: pid_u32,
                 is_protected,
-            }
-        })
-        .collect();
+            });
+        entry.process_count += 1;
+        entry.memory_bytes = entry.memory_bytes.saturating_add(mem);
+        entry.cpu_usage += cpu;
+        entry.is_protected = entry.is_protected || is_protected;
+        // Prefer the main (non-Helper) process PID as primary_pid for Quit actions
+        if !name.to_lowercase().contains("helper") && !name.to_lowercase().contains("renderer") {
+            entry.primary_pid = pid_u32;
+        }
+
+        procs.push(ProcessInfo {
+            pid: pid_u32,
+            name,
+            cpu_usage: cpu,
+            memory_bytes: mem,
+            is_protected,
+        });
+    }
 
     // Sort by memory descending and keep top 25 heavy consumers
     procs.sort_by_key(|p| std::cmp::Reverse(p.memory_bytes));
     procs.truncate(25);
+
+    let mut top_apps: Vec<AppResourceUsage> = app_groups.into_values().collect();
+    top_apps.sort_by_key(|a| std::cmp::Reverse(a.memory_bytes));
+    top_apps.truncate(20);
 
     SystemMonitorSnapshot {
         memory,
@@ -170,6 +208,7 @@ pub fn get_system_monitor() -> SystemMonitorSnapshot {
         net_rx_bytes_per_sec,
         net_tx_bytes_per_sec,
         top_processes: procs,
+        top_apps,
     }
 }
 

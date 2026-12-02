@@ -78,6 +78,41 @@ pub struct StartupItem {
     pub label: String,
     pub scope: String, // "User" or "System"
     pub is_enabled: bool,
+    pub program_path: Option<String>,
+    pub is_orphan: bool,
+    pub is_running: bool,
+    pub last_exit_status: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BrewServiceItem {
+    pub name: String,
+    pub status: String,
+    pub user: Option<String>,
+    pub plist_path: Option<String>,
+    pub is_running: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BackgroundExtensionItem {
+    pub id: String,
+    pub kind: String, // "audio_driver" | "privileged_helper" | "network_extension"
+    pub name: String,
+    pub identifier: String,
+    pub path: Option<String>,
+    pub status: String,
+    pub is_orphan: bool,
+    pub can_delete: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeVersionItem {
+    pub id: String,
+    pub manager: String, // "nvm" | "rustup" | "sdkman"
+    pub name: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub is_active: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -156,6 +191,16 @@ pub struct ProcessInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppResourceUsage {
+    pub app_name: String,
+    pub process_count: usize,
+    pub memory_bytes: u64,
+    pub cpu_usage: f32,
+    pub primary_pid: u32,
+    pub is_protected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemMonitorSnapshot {
     pub memory: MemoryStats,
     pub swap_total_bytes: u64,
@@ -171,4 +216,85 @@ pub struct SystemMonitorSnapshot {
     pub net_rx_bytes_per_sec: u64,
     pub net_tx_bytes_per_sec: u64,
     pub top_processes: Vec<ProcessInfo>,
+    pub top_apps: Vec<AppResourceUsage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BottleneckIssue {
+    pub id: String,
+    pub severity: String, // "critical" | "warning" | "info"
+    pub category: String, // "storage" | "memory" | "cpu" | "power" | "rosetta" | "startup" | "visual"
+    pub title: String,
+    pub detail: String,
+    pub recommendation: String,
+    pub action_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BatteryHealth {
+    pub cycle_count: Option<u32>,
+    pub max_capacity_pct: Option<u32>,
+    pub condition: String,
+    pub charge_pct: Option<u32>,
+    pub power_source: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PowerAssertionInfo {
+    pub pid: u32,
+    pub process_name: String,
+    pub assertion_type: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RosettaAppInfo {
+    pub name: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub arch: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LightweightTweaksState {
+    pub reduce_motion: bool,
+    pub reduce_transparency: bool,
+    pub disable_window_animations: bool,
+    pub instant_dock: bool,
+    pub power_nap_enabled: bool,
+    pub low_power_mode_battery: bool,
+    pub spotlight_indexing_enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MacOptimizationReport {
+    pub health_score: u8,
+    pub issues: Vec<BottleneckIssue>,
+    pub battery: Option<BatteryHealth>,
+    pub power_assertions: Vec<PowerAssertionInfo>,
+    pub rosetta_apps: Vec<RosettaAppInfo>,
+    pub tweaks: LightweightTweaksState,
+    pub orphan_startup_count: usize,
+    pub crash_loop_count: usize,
+    pub running_brew_services: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShellBottleneck {
+    pub id: String,
+    pub line_number: Option<usize>,
+    pub severity: String, // "high" | "medium" | "low"
+    pub title: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShellProfileReport {
+    pub zshrc_path: String,
+    pub exists: bool,
+    pub startup_ms: u64,
+    pub bottlenecks: Vec<ShellBottleneck>,
+    pub duplicate_path_count: usize,
+    pub can_auto_optimize: bool,
+    pub has_backup: bool,
 }

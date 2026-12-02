@@ -2,8 +2,10 @@ pub mod cleaner;
 pub mod models;
 
 use models::{
-    AppItem, CleanItem, CleanResult, DiskStats, DuplicateScanSummary, LargeFileItem,
-    LensFolderResponse, MemoryStats, ScanSummary, StartupItem, SystemMonitorSnapshot,
+    AppItem, BackgroundExtensionItem, BrewServiceItem, CleanItem, CleanResult, DiskStats,
+    DuplicateScanSummary, LargeFileItem, LensFolderResponse, LightweightTweaksState,
+    MacOptimizationReport, MemoryStats, RuntimeVersionItem, ScanSummary, ShellProfileReport,
+    StartupItem, SystemMonitorSnapshot,
 };
 use tauri::{
     menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder},
@@ -152,6 +154,69 @@ async fn toggle_startup_item(path: String, enable: bool) -> Result<(), String> {
 #[tauri::command]
 async fn remove_startup_item(path: String) -> Result<(), String> {
     run_blocking(move || cleaner::startup::remove_startup_item(&path)).await?
+}
+
+#[tauri::command]
+async fn scan_brew_services() -> Result<Vec<BrewServiceItem>, String> {
+    run_blocking(cleaner::startup::scan_brew_services).await
+}
+
+#[tauri::command]
+async fn toggle_brew_service(name: String, start: bool) -> Result<String, String> {
+    run_blocking(move || cleaner::startup::toggle_brew_service(&name, start)).await?
+}
+
+#[tauri::command]
+async fn scan_background_extensions() -> Result<Vec<BackgroundExtensionItem>, String> {
+    run_blocking(cleaner::startup::scan_background_extensions).await
+}
+
+#[tauri::command]
+async fn remove_background_extension(path: String) -> Result<(), String> {
+    run_blocking(move || cleaner::startup::remove_background_extension(&path)).await?
+}
+
+#[tauri::command]
+async fn scan_runtime_versions() -> Result<Vec<RuntimeVersionItem>, String> {
+    run_blocking(cleaner::dev_junk::scan_runtime_versions).await
+}
+
+#[tauri::command]
+async fn run_bottleneck_audit() -> Result<MacOptimizationReport, String> {
+    run_blocking(cleaner::optimizer::run_bottleneck_audit).await
+}
+
+#[tauri::command]
+async fn apply_lightweight_tweak(
+    tweak_id: String,
+    enable: bool,
+) -> Result<LightweightTweaksState, String> {
+    run_blocking(move || cleaner::optimizer::apply_lightweight_tweak(&tweak_id, enable)).await?
+}
+
+#[tauri::command]
+async fn apply_lightweight_preset(enable_all: bool) -> Result<LightweightTweaksState, String> {
+    run_blocking(move || cleaner::optimizer::apply_lightweight_preset(enable_all)).await?
+}
+
+#[tauri::command]
+fn open_system_settings_pane(pane: String) -> Result<(), String> {
+    cleaner::optimizer::open_system_settings_pane(&pane)
+}
+
+#[tauri::command]
+async fn analyze_shell_profile() -> Result<ShellProfileReport, String> {
+    run_blocking(cleaner::optimizer::analyze_shell_profile).await
+}
+
+#[tauri::command]
+async fn optimize_shell_profile() -> Result<ShellProfileReport, String> {
+    run_blocking(cleaner::optimizer::optimize_shell_profile).await?
+}
+
+#[tauri::command]
+async fn restore_shell_profile() -> Result<ShellProfileReport, String> {
+    run_blocking(cleaner::optimizer::restore_shell_profile).await?
 }
 
 #[tauri::command]
@@ -416,6 +481,18 @@ pub fn run() {
             scan_startup_items,
             toggle_startup_item,
             remove_startup_item,
+            scan_brew_services,
+            toggle_brew_service,
+            scan_background_extensions,
+            remove_background_extension,
+            scan_runtime_versions,
+            run_bottleneck_audit,
+            apply_lightweight_tweak,
+            apply_lightweight_preset,
+            open_system_settings_pane,
+            analyze_shell_profile,
+            optimize_shell_profile,
+            restore_shell_profile,
             run_smart_scan,
             clean_items,
             reveal_in_finder,

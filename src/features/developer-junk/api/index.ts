@@ -1,8 +1,15 @@
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { safeInvoke } from "@/services/tauriClient";
-import { ScanSummary, CleanItem } from "@/types";
+import {
+  ScanSummary,
+  CleanItem,
+  RuntimeVersionItem,
+  ShellProfileReport,
+} from "@/types";
 
 export const DEVELOPER_JUNK_QUERY_KEY = ["developer-junk"] as const;
+export const RUNTIME_VERSIONS_QUERY_KEY = ["runtime-versions"] as const;
+export const SHELL_PROFILE_QUERY_KEY = ["shell-profile"] as const;
 
 export function useDeveloperJunkQuery(enabled: boolean = true) {
   return useQuery({
@@ -28,6 +35,52 @@ export function useScanProjectArtifactsMutation() {
         rootPath,
         artifactNames,
       });
+    },
+  });
+}
+
+export function useRuntimeVersionsQuery(enabled: boolean = true) {
+  return useQuery({
+    queryKey: RUNTIME_VERSIONS_QUERY_KEY,
+    queryFn: async () => {
+      return await safeInvoke<RuntimeVersionItem[]>("scan_runtime_versions");
+    },
+    enabled,
+    staleTime: 1000 * 60 * 3,
+  });
+}
+
+export function useShellProfileQuery(enabled: boolean = true) {
+  return useQuery({
+    queryKey: SHELL_PROFILE_QUERY_KEY,
+    queryFn: async () => {
+      return await safeInvoke<ShellProfileReport>("analyze_shell_profile");
+    },
+    enabled,
+    staleTime: 1000 * 60 * 2,
+  });
+}
+
+export function useOptimizeShellMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      return await safeInvoke<ShellProfileReport>("optimize_shell_profile");
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(SHELL_PROFILE_QUERY_KEY, updated);
+    },
+  });
+}
+
+export function useRestoreShellMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      return await safeInvoke<ShellProfileReport>("restore_shell_profile");
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(SHELL_PROFILE_QUERY_KEY, updated);
     },
   });
 }
