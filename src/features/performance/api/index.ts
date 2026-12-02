@@ -1,17 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { safeInvoke } from "@/services/tauriClient";
-import {
-  MemoryStats,
-  DiskStats,
-  SystemMonitorSnapshot,
-  MacOptimizationReport,
-  LightweightTweaksState,
-} from "@/types";
+import { safeInvoke } from "@/services/tauri";
+import { MemoryStats, DiskStats, SystemMonitorSnapshot } from "@/types";
 
 export const MEMORY_STATS_QUERY_KEY = ["memory-stats"] as const;
 export const DISK_STATS_QUERY_KEY = ["disk-stats"] as const;
 export const SYSTEM_MONITOR_QUERY_KEY = ["system-monitor"] as const;
-export const BOTTLENECK_AUDIT_QUERY_KEY = ["bottleneck-audit"] as const;
 
 export function useSystemMonitorQuery() {
   return useQuery({
@@ -42,7 +35,7 @@ export function useMemoryStatsQuery() {
     queryFn: async () => {
       return await safeInvoke<MemoryStats>("get_memory_stats");
     },
-    refetchInterval: 3000, // Poll memory every 3 seconds for live dashboard
+    refetchInterval: 3000,
   });
 }
 
@@ -52,7 +45,7 @@ export function useDiskStatsQuery() {
     queryFn: async () => {
       return await safeInvoke<DiskStats[]>("get_disk_stats");
     },
-    refetchInterval: 15_000, // Keep free space fresh every 15s
+    refetchInterval: 15_000,
     staleTime: 1000 * 10,
   });
 }
@@ -78,10 +71,10 @@ export function useFlushDnsMutation() {
   });
 }
 
-export function useRebuildQuickLookMutation() {
+export function useRebuildPreviewCacheMutation() {
   return useMutation({
     mutationFn: async () => {
-      return await safeInvoke<string>("rebuild_quicklook_cache");
+      return await safeInvoke<string>("rebuild_preview_cache");
     },
   });
 }
@@ -94,73 +87,14 @@ export function useClearFontCachesMutation() {
   });
 }
 
-export function useRestartFinderMutation() {
+export function useRestartFileManagerMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      return await safeInvoke<string>("restart_finder");
+      return await safeInvoke<string>("restart_file_manager");
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: DISK_STATS_QUERY_KEY });
-    },
-  });
-}
-
-export function useBottleneckAuditQuery(enabled: boolean = true) {
-  return useQuery({
-    queryKey: BOTTLENECK_AUDIT_QUERY_KEY,
-    queryFn: async () => {
-      return await safeInvoke<MacOptimizationReport>("run_bottleneck_audit");
-    },
-    enabled,
-    staleTime: 1000 * 60 * 2,
-  });
-}
-
-export function useApplyLightweightTweakMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      tweakId,
-      enable,
-    }: {
-      tweakId: string;
-      enable: boolean;
-    }) => {
-      return await safeInvoke<LightweightTweaksState>("apply_lightweight_tweak", {
-        tweakId,
-        enable,
-      });
-    },
-    onSuccess: (updatedTweaks) => {
-      queryClient.setQueryData<MacOptimizationReport | undefined>(
-        BOTTLENECK_AUDIT_QUERY_KEY,
-        (prev) => (prev ? { ...prev, tweaks: updatedTweaks } : prev)
-      );
-      queryClient.invalidateQueries({ queryKey: BOTTLENECK_AUDIT_QUERY_KEY });
-    },
-  });
-}
-
-export function useApplyLightweightPresetMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (enableAll: boolean) => {
-      return await safeInvoke<LightweightTweaksState>(
-        "apply_lightweight_preset",
-        { enableAll }
-      );
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: BOTTLENECK_AUDIT_QUERY_KEY });
-    },
-  });
-}
-
-export function useOpenSystemSettingsMutation() {
-  return useMutation({
-    mutationFn: async (pane: string) => {
-      return await safeInvoke<void>("open_system_settings_pane", { pane });
     },
   });
 }

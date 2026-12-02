@@ -1,19 +1,9 @@
-export interface AppItem {
-  id: string;
-  name: string;
-  bundle_id: string;
-  app_path: string;
-  app_size: number;
-  leftovers_size: number;
-  total_size: number;
-  leftover_paths: string[];
-  version: string;
-  icon?: string;
-}
+export type { AppItem } from "@/types";
 
 export interface UninstallAppPayload {
   appPath: string;
   leftoverPaths: string[];
+  uninstallCommand?: string | null;
 }
 
 export type AppSortOption =

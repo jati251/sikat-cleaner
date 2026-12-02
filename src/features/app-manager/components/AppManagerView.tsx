@@ -23,7 +23,9 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { TopProgressBar } from "@/components/ui/TopProgressBar";
 import { OperationProgressModal } from "@/components/ui/OperationProgressModal";
 import { buildCategoryTabs, formatBytes } from "@/utils/formatters";
-import { revealInFinder } from "@/services/tauriClient";
+import { isRevealableFilesystemPath } from "@/utils/path";
+import { revealInFileManager } from "@/services/tauri";
+import { usePlatform } from "@/context/PlatformContext";
 import {
   Package,
   RefreshCw,
@@ -39,6 +41,7 @@ import {
 } from "lucide-react";
 
 export const AppManagerView: React.FC = () => {
+  const { platform, isMac, isWindows, revealLabel } = usePlatform();
   const [activeTab, setActiveTab] = React.useState<"apps" | "orphans">("apps");
   const [orphanCategory, setOrphanCategory] = React.useState<string>("all");
   const [searchQuery, setSearchQuery] = React.useState<string>("");
@@ -77,7 +80,8 @@ export const AppManagerView: React.FC = () => {
       result = result.filter(
         (a) =>
           a.name.toLowerCase().includes(query) ||
-          a.bundle_id.toLowerCase().includes(query)
+          a.bundle_id.toLowerCase().includes(query) ||
+          (a.publisher?.toLowerCase().includes(query) ?? false)
       );
     }
 
@@ -142,6 +146,7 @@ export const AppManagerView: React.FC = () => {
       await uninstallMutation.mutateAsync({
         appPath: appToUninstall.app_path,
         leftoverPaths: appToUninstall.leftover_paths,
+        uninstallCommand: appToUninstall.uninstall_command,
       });
       const reclaimed = appToUninstall.total_size;
       setAppToUninstall(null);
@@ -328,14 +333,28 @@ export const AppManagerView: React.FC = () => {
             {isLoading || isRefetching ? (
               <LoadingState
                 title="Scanning Applications"
-                label="Reading /Applications and parsing bundle trees…"
-                stages={[
-                  "Reading /Applications and ~/Applications…",
-                  "Parsing Info.plist bundle signatures & versions…",
-                  "Analyzing Containers, Application Support & Cache footprints…",
-                  "Calculating leftover storage usage…",
-                  "Finalizing application catalog…",
-                ]}
+                label={
+                  isWindows
+                    ? "Reading Windows Uninstall Registry & Program Files…"
+                    : "Reading /Applications and parsing bundle trees…"
+                }
+                stages={
+                  isWindows
+                    ? [
+                        "Reading HKLM & HKCU Uninstall Registry keys…",
+                        "Resolving install locations, versions & publishers…",
+                        "Scanning %APPDATA% & %LOCALAPPDATA% leftover footprints…",
+                        "Calculating leftover storage usage…",
+                        "Finalizing application catalog…",
+                      ]
+                    : [
+                        "Reading /Applications and ~/Applications…",
+                        "Parsing Info.plist bundle signatures & versions…",
+                        "Analyzing Containers, Application Support & Cache footprints…",
+                        "Calculating leftover storage usage…",
+                        "Finalizing application catalog…",
+                      ]
+                }
               />
             ) : filteredAndSortedApps.length === 0 ? (
               <EmptyState
@@ -363,7 +382,9 @@ export const AppManagerView: React.FC = () => {
                           </Badge>
                         </div>
                         <p className="text-[11px] text-white/40 truncate font-mono">
-                          {app.bundle_id}
+                          {app.publisher
+                            ? `${app.publisher} · ${app.bundle_id}`
+                            : app.bundle_id}
                         </p>
                         {app.leftovers_size > 0 && (
                           <p className="text-[11px] text-[#30d158] mt-0.5 tabular-nums">
@@ -384,15 +405,17 @@ export const AppManagerView: React.FC = () => {
                       </div>
 
                       <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          title="Reveal in Finder"
-                          aria-label={`Reveal ${app.name} in Finder`}
-                          onClick={() => revealInFinder(app.app_path)}
-                          className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/45 hover:bg-white/[0.08] hover:text-white/90 transition-colors cursor-pointer"
-                        >
-                          <FolderOpen className="h-3.5 w-3.5" />
-                        </button>
+                        {isRevealableFilesystemPath(app.app_path) && (
+                          <button
+                            type="button"
+                            title={revealLabel}
+                            aria-label={`${revealLabel}: ${app.name}`}
+                            onClick={() => revealInFileManager(app.app_path)}
+                            className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/45 hover:bg-white/[0.08] hover:text-white/90 transition-colors cursor-pointer"
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                          </button>
+                        )}
 
                         {app.leftover_paths.length > 0 && (
                           <Button
@@ -449,13 +472,26 @@ export const AppManagerView: React.FC = () => {
             {isOrphansLoading || isOrphansRefetching ? (
               <LoadingState
                 title="Scanning Orphaned Leftovers"
-                label="Cross-checking ~/Library against installed macOS applications…"
-                stages={[
-                  "Indexing installed bundles in /Applications & ~/Applications…",
-                  "Checking ~/Library/Application Support & Caches…",
-                  "Scanning Containers, Saved State & HTTPStorages…",
-                  "Filtering out Apple & system services…",
-                ]}
+                label={
+                  isWindows
+                    ? "Cross-checking AppData folders against installed Windows applications…"
+                    : "Cross-checking ~/Library against installed macOS applications…"
+                }
+                stages={
+                  isWindows
+                    ? [
+                        "Indexing installed applications in Registry & Program Files…",
+                        "Checking %APPDATA% & %LOCALAPPDATA% directories…",
+                        "Matching vendor & app folders against installed catalog…",
+                        "Filtering out Microsoft, Windows & system services…",
+                      ]
+                    : [
+                        "Indexing installed bundles in /Applications & ~/Applications…",
+                        "Checking ~/Library/Application Support & Caches…",
+                        "Scanning Containers, Saved State & HTTPStorages…",
+                        "Filtering out Apple & system services…",
+                      ]
+                }
               />
             ) : (
               <CleanItemList
@@ -467,7 +503,11 @@ export const AppManagerView: React.FC = () => {
                 totalBytes={filteredOrphanBytes}
                 badgeVariant="amber"
                 emptyTitle="No Orphaned Leftovers"
-                emptyDescription="All detected ~/Library folders match currently installed applications."
+                emptyDescription={
+                  isWindows
+                    ? "All detected AppData folders match currently installed applications."
+                    : "All detected ~/Library folders match currently installed applications."
+                }
               />
             )}
           </div>
@@ -495,7 +535,9 @@ export const AppManagerView: React.FC = () => {
             <div className="py-5 flex flex-col items-center text-center space-y-3">
               <Loader2 className="h-6 w-6 text-[#ff453a] animate-spin" />
               <p className="text-[13px] font-medium text-white/90">
-                Removing bundle and {appToUninstall.leftover_paths.length} residual items…
+                {isWindows && appToUninstall.uninstall_command
+                  ? `Running native uninstaller and cleaning ${appToUninstall.leftover_paths.length} residual items…`
+                  : `Removing application and ${appToUninstall.leftover_paths.length} residual items…`}
               </p>
               <div className="w-full max-w-xs pt-1">
                 <ProgressBar indeterminate color="rose" size="xs" />
@@ -509,15 +551,19 @@ export const AppManagerView: React.FC = () => {
                   <strong className="text-[#ffb340] font-semibold block mb-0.5">
                     Permanent Removal
                   </strong>
-                  The application bundle and all associated user data, caches, and preferences will be permanently deleted and cannot be recovered.
+                  {isWindows && appToUninstall.uninstall_command
+                    ? `Launches the app's native ${platform.os_label} uninstaller and then removes all associated AppData caches and leftover folders.`
+                    : "The application bundle and all associated user data, caches, and preferences will be permanently deleted and cannot be recovered."}
                 </div>
               </div>
 
               <div className="mac-group divide-y divide-white/[0.06] text-[12.5px]">
                 <div className="px-3.5 py-2 flex justify-between gap-4">
-                  <span className="text-white/45">Bundle</span>
+                  <span className="text-white/45">
+                    {isMac ? "Bundle" : "Location"}
+                  </span>
                   <span className="text-right truncate font-mono text-[11.5px] text-white/80 max-w-xs">
-                    {appToUninstall.app_path}
+                    {appToUninstall.app_path || appToUninstall.bundle_id}
                   </span>
                 </div>
                 <div className="px-3.5 py-2 flex justify-between tabular-nums">
@@ -597,7 +643,7 @@ export const AppManagerView: React.FC = () => {
                 <strong className="text-[#5ac8fa] font-semibold block mb-0.5">
                   Factory Reset App Data
                 </strong>
-                Keeps <strong>{appToReset.name}.app</strong> installed while permanently deleting {appToReset.leftover_paths.length} cache, preference, and support items ({formatBytes(appToReset.leftovers_size)}).
+                Keeps <strong>{isMac ? `${appToReset.name}.app` : appToReset.name}</strong> installed while permanently deleting {appToReset.leftover_paths.length} cache, preference, and support items ({formatBytes(appToReset.leftovers_size)}).
               </div>
             </div>
 

@@ -1,14 +1,14 @@
 {
   "name": "tauri-app",
   "private": true,
-  "version": "0.2.8",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "deploy:minio": "bash scripts/deploy-minio.sh"
+    "deploy:minio": "node scripts/deploy-minio.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.104.0",

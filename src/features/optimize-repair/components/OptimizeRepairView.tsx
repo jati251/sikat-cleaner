@@ -1,9 +1,9 @@
 import React from "react";
-import { OptimizerPanel } from "@/features/performance/components/OptimizerPanel";
-import { useBottleneckAuditQuery } from "@/features/performance/api";
-import { useSystemDataXrayQuery } from "../api";
+import { OptimizerPanel } from "./OptimizerPanel";
+import { useBottleneckAuditQuery, useSystemDataXrayQuery } from "../api";
 import { RepairCenterPanel } from "./RepairCenterPanel";
 import { SystemDataXrayPanel } from "./SystemDataXrayPanel";
+import { usePlatform } from "@/context/PlatformContext";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { CategoryTabs } from "@/components/ui/CategoryTabs";
 import { Badge } from "@/components/ui/Badge";
@@ -12,6 +12,7 @@ import { Wrench } from "lucide-react";
 type OptimizeTab = "doctor" | "repair" | "xray";
 
 export const OptimizeRepairView: React.FC = () => {
+  const { platform } = usePlatform();
   const [activeTab, setActiveTab] = React.useState<OptimizeTab>("doctor");
   const { data: audit } = useBottleneckAuditQuery(true);
   const { data: xray } = useSystemDataXrayQuery(activeTab === "xray");
@@ -25,15 +26,15 @@ export const OptimizeRepairView: React.FC = () => {
       },
       {
         id: "repair",
-        label: "macOS Repair Center",
+        label: `${platform.os_label} Repair Center`,
       },
       {
         id: "xray",
         label: "System Data X-Ray",
-        count: xray?.apfs_snapshots.length || undefined,
+        count: xray?.snapshots?.items.length || undefined,
       },
     ],
-    [audit?.issues.length, xray?.apfs_snapshots.length]
+    [audit?.issues.length, platform.os_label, xray?.snapshots?.items.length]
   );
 
   return (
@@ -42,8 +43,8 @@ export const OptimizeRepairView: React.FC = () => {
         icon={Wrench}
         iconColor="text-[#38bdf8]"
         iconBg="bg-[#38bdf8]/12 border-[#38bdf8]/20"
-        title="Optimize & Repair macOS"
-        description="Diagnose performance bottlenecks, apply Lightweight Mode, run macOS system repairs, and inspect System Data."
+        title={`Optimize & Repair ${platform.os_label}`}
+        description={`Diagnose performance bottlenecks, apply Lightweight Mode, run ${platform.os_label} system repairs, and inspect System Data.`}
         actions={
           audit ? (
             <Badge

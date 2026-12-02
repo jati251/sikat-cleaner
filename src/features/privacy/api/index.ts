@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { safeInvoke } from "@/services/tauriClient";
+import { safeInvoke } from "@/services/tauri";
 import { ScanSummary } from "@/types";
 
 export const PRIVACY_TRACES_QUERY_KEY = ["privacy-traces"] as const;

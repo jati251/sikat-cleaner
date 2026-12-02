@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
-/* Sikat Cleaner — Midnight Sapphire & Frosted Platinum macOS Theme */
+/* Sikat Cleaner — Midnight Sapphire & Frosted Platinum Cross-Platform Theme */
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, "Cascadia Mono", monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable", "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+  --font-mono: "SF Mono", "Cascadia Mono", "Cascadia Code", ui-monospace, Menlo, Consolas, monospace;
 
   --color-mac-sidebar: #090d16;
   --color-mac-window: #0d1320;

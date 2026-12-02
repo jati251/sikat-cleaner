@@ -6,6 +6,8 @@ import process from "node:process";
 import fs from "node:fs";
 
 const host = process.env.TAURI_DEV_HOST;
+const isWindowsBuild =
+  process.env.TAURI_ENV_PLATFORM === "windows" || process.platform === "win32";
 const pkg = JSON.parse(
   fs.readFileSync(path.resolve(import.meta.dirname, "./package.json"), "utf-8")
 ) as { version: string };
@@ -22,11 +24,8 @@ export default defineConfig(() => ({
     },
   },
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
-  // 1. prevent Vite from obscuring rust errors
+  // Vite options tailored for Tauri development
   clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,
     strictPort: true,
@@ -39,13 +38,13 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],
     },
   },
   build: {
     sourcemap: false,
-    target: "safari17",
+    // WebView2 on Windows uses Chromium; WKWebView on macOS uses Safari
+    target: isWindowsBuild ? "chrome105" : "safari16",
     rollupOptions: {
       output: {
         manualChunks(id) {

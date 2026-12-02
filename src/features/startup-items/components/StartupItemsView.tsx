@@ -3,12 +3,12 @@ import {
   useStartupItemsQuery,
   useToggleStartupItemMutation,
   useRemoveStartupItemMutation,
-  useBrewServicesQuery,
-  useToggleBrewServiceMutation,
+  useBackgroundServicesQuery,
+  useToggleBackgroundServiceMutation,
   useBackgroundExtensionsQuery,
   useRemoveBackgroundExtensionMutation,
 } from "../api";
-import { useOpenSystemSettingsMutation } from "@/features/performance/api";
+import { useOpenSystemSettingsMutation } from "@/features/optimize-repair/api";
 import { StartupSortOption } from "../types";
 import { StartupItem, BackgroundExtensionItem } from "@/types";
 import { ViewHeader } from "@/components/ui/ViewHeader";
@@ -21,7 +21,9 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Switch } from "@/components/ui/Switch";
 import { TopProgressBar } from "@/components/ui/TopProgressBar";
-import { revealInFinder } from "@/services/tauriClient";
+import { revealInFileManager } from "@/services/tauri";
+import { isRevealableFilesystemPath } from "@/utils/path";
+import { usePlatform } from "@/context/PlatformContext";
 import { toast } from "@/stores/useToastStore";
 import {
   AlertTriangle,
@@ -37,11 +39,13 @@ import {
   Network,
   ExternalLink,
   Ghost,
+  CalendarClock,
 } from "lucide-react";
 
-type StartupSectionTab = "agents" | "brew" | "extensions";
+type StartupSectionTab = "agents" | "services" | "extensions";
 
 export const StartupItemsView: React.FC = () => {
+  const { platform, isMac, isWindows, revealLabel } = usePlatform();
   const [sectionTab, setSectionTab] = React.useState<StartupSectionTab>("agents");
 
   const {
@@ -51,11 +55,11 @@ export const StartupItemsView: React.FC = () => {
     isRefetching,
   } = useStartupItemsQuery();
   const {
-    data: brewServices = [],
-    isLoading: isBrewLoading,
-    refetch: refetchBrew,
-    isRefetching: isBrewRefetching,
-  } = useBrewServicesQuery(true);
+    data: services = [],
+    isLoading: isServicesLoading,
+    refetch: refetchServices,
+    isRefetching: isServicesRefetching,
+  } = useBackgroundServicesQuery(true);
   const {
     data: extensions = [],
     isLoading: isExtLoading,
@@ -65,7 +69,7 @@ export const StartupItemsView: React.FC = () => {
 
   const toggleMutation = useToggleStartupItemMutation();
   const removeMutation = useRemoveStartupItemMutation();
-  const toggleBrewMutation = useToggleBrewServiceMutation();
+  const toggleServiceMutation = useToggleBackgroundServiceMutation();
   const removeExtMutation = useRemoveBackgroundExtensionMutation();
   const openSettingsMutation = useOpenSystemSettingsMutation();
 
@@ -90,9 +94,9 @@ export const StartupItemsView: React.FC = () => {
     [items]
   );
 
-  const runningBrewCount = React.useMemo(
-    () => brewServices.filter((s) => s.is_running).length,
-    [brewServices]
+  const runningServicesCount = React.useMemo(
+    () => services.filter((s) => s.is_running).length,
+    [services]
   );
 
   const orphanExtCount = React.useMemo(
@@ -102,15 +106,32 @@ export const StartupItemsView: React.FC = () => {
 
   const primaryTabs = React.useMemo(
     () => [
-      { id: "agents", label: "Launch Agents & Daemons", count: items.length },
-      { id: "brew", label: "Brew Services", count: runningBrewCount },
+      {
+        id: "agents",
+        label: isWindows ? "Startup Apps" : "Launch Agents & Daemons",
+        count: items.length,
+      },
+      {
+        id: "services",
+        label: platform.capabilities.brew_services
+          ? "Brew Services"
+          : "Background Services",
+        count: runningServicesCount,
+      },
       {
         id: "extensions",
-        label: "Drivers & Extensions",
+        label: isWindows ? "Scheduled Tasks" : "Drivers & Extensions",
         count: orphanExtCount > 0 ? orphanExtCount : extensions.length,
       },
     ],
-    [items.length, runningBrewCount, orphanExtCount, extensions.length]
+    [
+      isWindows,
+      platform.capabilities.brew_services,
+      items.length,
+      runningServicesCount,
+      orphanExtCount,
+      extensions.length,
+    ]
   );
 
   const filteredAndSortedItems = React.useMemo(() => {
@@ -157,14 +178,14 @@ export const StartupItemsView: React.FC = () => {
     return [
       { id: "all", label: "All", count: items.length },
       { id: "issues", label: "Orphans / Issues", count: issueCount },
-      { id: "user", label: "User Agents", count: userCount },
-      { id: "system", label: "System Daemons", count: systemCount },
+      { id: "user", label: isWindows ? "Current User" : "User Agents", count: userCount },
+      { id: "system", label: isWindows ? "System-Wide" : "System Daemons", count: systemCount },
     ];
-  }, [items, issueCount]);
+  }, [items, issueCount, isWindows]);
 
   const handleRescanAll = () => {
     void refetch();
-    void refetchBrew();
+    void refetchServices();
     void refetchExt();
   };
 
@@ -188,7 +209,12 @@ export const StartupItemsView: React.FC = () => {
     try {
       await removeMutation.mutateAsync(itemToRemove.path);
       setItemToRemove(null);
-      toast.success("Launch Agent Removed", `${removedName} unloaded & deleted.`);
+      toast.success(
+        isWindows ? "Startup Entry Removed" : "Launch Agent Removed",
+        isWindows
+          ? `${removedName} removed from startup.`
+          : `${removedName} unloaded & deleted.`
+      );
     } catch (e) {
       setItemToRemove(null);
       setErrorMessage(`Remove failed: ${String(e)}`);
@@ -196,17 +222,21 @@ export const StartupItemsView: React.FC = () => {
     }
   };
 
-  const handleToggleBrew = async (name: string, nextStart: boolean) => {
+  const handleToggleService = async (
+    name: string,
+    displayName: string,
+    nextStart: boolean
+  ) => {
     setErrorMessage(null);
     try {
-      await toggleBrewMutation.mutateAsync({ name, start: nextStart });
+      await toggleServiceMutation.mutateAsync({ name, start: nextStart });
       toast.success(
-        `Brew Service ${nextStart ? "Started" : "Stopped"}`,
-        `${name} is now ${nextStart ? "running" : "stopped"}.`
+        `Service ${nextStart ? "Started" : "Stopped"}`,
+        `${displayName} is now ${nextStart ? "running" : "stopped"}.`
       );
     } catch (e) {
-      setErrorMessage(`Homebrew service update failed: ${String(e)}`);
-      toast.error("Homebrew Service Error", String(e));
+      setErrorMessage(`Service update failed: ${String(e)}`);
+      toast.error("Service Error", String(e));
     }
   };
 
@@ -217,21 +247,24 @@ export const StartupItemsView: React.FC = () => {
     try {
       await removeExtMutation.mutateAsync(extToRemove.path);
       setExtToRemove(null);
-      toast.success("Extension Removed", `${removedName} deleted cleanly.`);
+      toast.success(
+        isWindows ? "Scheduled Task Removed" : "Extension Removed",
+        `${removedName} deleted cleanly.`
+      );
     } catch (e) {
       setExtToRemove(null);
-      setErrorMessage(`Extension removal failed: ${String(e)}`);
-      toast.error("Extension Removal Failed", String(e));
+      setErrorMessage(`Removal failed: ${String(e)}`);
+      toast.error("Removal Failed", String(e));
     }
   };
 
   const anyBusy =
     isRefetching ||
-    isBrewRefetching ||
+    isServicesRefetching ||
     isExtRefetching ||
     toggleMutation.isPending ||
     removeMutation.isPending ||
-    toggleBrewMutation.isPending ||
+    toggleServiceMutation.isPending ||
     removeExtMutation.isPending;
 
   return (
@@ -242,14 +275,27 @@ export const StartupItemsView: React.FC = () => {
         icon={Rocket}
         iconColor="text-[#64d2ff]"
         iconBg="bg-[#64d2ff]/12 border-[#64d2ff]/20"
-        title="Startup, Ghost Daemons & Services"
-        description="Hunt orphaned launch agents, crash-looping updaters, Homebrew services, audio drivers, and network extensions."
+        title={
+          isWindows
+            ? "Startup Apps, Services & Tasks"
+            : "Startup, Ghost Daemons & Services"
+        }
+        description={
+          isWindows
+            ? "Manage Windows Registry & Startup folder apps, developer Windows services, and third-party scheduled tasks."
+            : "Hunt orphaned launch agents, crash-looping updaters, Homebrew services, audio drivers, and network extensions."
+        }
         actions={
           <Button
             variant="secondary"
             size="sm"
             onClick={handleRescanAll}
-            isLoading={isLoading || isRefetching || isBrewRefetching || isExtRefetching}
+            isLoading={
+              isLoading ||
+              isRefetching ||
+              isServicesRefetching ||
+              isExtRefetching
+            }
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Rescan
@@ -313,22 +359,39 @@ export const StartupItemsView: React.FC = () => {
           <div className="flex-1 overflow-y-auto mac-scroll pb-2">
             {isLoading || isRefetching ? (
               <LoadingState
-                title="Scanning Launch Agents & Daemons"
-                label="Checking plists, target binaries, and live launchctl exit codes…"
-                stages={[
-                  "Reading user LaunchAgents in ~/Library/LaunchAgents…",
-                  "Scanning system LaunchDaemons in /Library/LaunchDaemons…",
-                  "Cross-checking binary paths for orphaned ghost agents…",
-                  "Querying launchctl for running PIDs and crash-loop exit codes…",
-                ]}
+                title={
+                  isWindows
+                    ? "Scanning Windows Startup Entries"
+                    : "Scanning Launch Agents & Daemons"
+                }
+                label={
+                  isWindows
+                    ? "Reading HKCU/HKLM Run keys, StartupApproved state, and Startup folders…"
+                    : "Checking plists, target binaries, and live launchctl exit codes…"
+                }
+                stages={
+                  isWindows
+                    ? [
+                        "Reading Current User Registry Run & StartupApproved keys…",
+                        "Scanning Machine-Wide HKLM Run startup entries…",
+                        "Checking Startup folders for shortcuts & executables…",
+                        "Verifying target executables for orphaned entries…",
+                      ]
+                    : [
+                        "Reading user LaunchAgents in ~/Library/LaunchAgents…",
+                        "Scanning system LaunchDaemons in /Library/LaunchDaemons…",
+                        "Cross-checking binary paths for orphaned ghost agents…",
+                        "Querying launchctl for running PIDs and crash-loop exit codes…",
+                      ]
+                }
               />
             ) : filteredAndSortedItems.length === 0 ? (
               <EmptyState
-                title="No Startup Agents Found"
+                title="No Startup Items Found"
                 description={
                   filterScope === "issues"
-                    ? "Great! No orphaned or crash-looping launch agents were detected."
-                    : "Your Mac boots without non-system launch agents in this scope."
+                    ? "Great! No orphaned or failing startup entries were detected."
+                    : `Your ${platform.device_noun} boots without non-system startup entries in this scope.`
                 }
               />
             ) : (
@@ -406,19 +469,33 @@ export const StartupItemsView: React.FC = () => {
                         />
 
                         <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            title="Reveal in Finder"
-                            aria-label={`Reveal ${item.name} in Finder`}
-                            onClick={() => revealInFinder(item.path)}
-                            className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 hover:bg-white/[0.08] hover:text-white/90 transition-colors cursor-pointer"
-                          >
-                            <FolderOpen className="h-3.5 w-3.5" />
-                          </button>
+                          {(() => {
+                            const revealTarget = isRevealableFilesystemPath(item.path)
+                              ? item.path
+                              : isRevealableFilesystemPath(item.program_path)
+                              ? item.program_path!
+                              : null;
+                            if (!revealTarget) return null;
+                            return (
+                              <button
+                                type="button"
+                                title={revealLabel}
+                                aria-label={`${revealLabel}: ${item.name}`}
+                                onClick={() => revealInFileManager(revealTarget)}
+                                className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 hover:bg-white/[0.08] hover:text-white/90 transition-colors cursor-pointer"
+                              >
+                                <FolderOpen className="h-3.5 w-3.5" />
+                              </button>
+                            );
+                          })()}
 
                           <button
                             type="button"
-                            title="Remove Launch Agent"
+                            title={
+                              isWindows
+                                ? "Remove Startup Entry"
+                                : "Remove Launch Agent"
+                            }
                             aria-label={`Remove ${item.name}`}
                             disabled={
                               removeMutation.isPending &&
@@ -440,17 +517,33 @@ export const StartupItemsView: React.FC = () => {
         </>
       )}
 
-      {sectionTab === "brew" && (
+      {sectionTab === "services" && (
         <div className="flex-1 overflow-y-auto mac-scroll pb-2">
-          {isBrewLoading ? (
+          {isServicesLoading ? (
             <LoadingState
-              title="Inspecting Homebrew Services"
-              label="Running brew services list…"
+              title={
+                platform.capabilities.brew_services
+                  ? "Inspecting Homebrew Services"
+                  : "Inspecting Windows Developer Services"
+              }
+              label={
+                platform.capabilities.brew_services
+                  ? "Running brew services list…"
+                  : "Querying Windows Service Control Manager (SCM)…"
+              }
             />
-          ) : brewServices.length === 0 ? (
+          ) : services.length === 0 ? (
             <EmptyState
-              title="No Homebrew Services Found"
-              description="No background formulae (PostgreSQL, Redis, MariaDB, etc.) are registered with Homebrew."
+              title={
+                platform.capabilities.brew_services
+                  ? "No Homebrew Services Found"
+                  : "No Developer Services Found"
+              }
+              description={
+                platform.capabilities.brew_services
+                  ? "No background formulae (PostgreSQL, Redis, MariaDB, etc.) are registered with Homebrew."
+                  : "No local developer services (PostgreSQL, MySQL, MongoDB, Redis, Docker, OpenSSH, etc.) were detected."
+              }
             />
           ) : (
             <div className="space-y-2.5">
@@ -458,10 +551,11 @@ export const StartupItemsView: React.FC = () => {
                 Toggle idle databases and local services off to save RAM & battery, and start them on demand when needed.
               </div>
               <div className="mac-group divide-y divide-white/[0.06]">
-                {brewServices.map((svc) => {
+                {services.map((svc) => {
                   const isBusy =
-                    toggleBrewMutation.isPending &&
-                    toggleBrewMutation.variables?.name === svc.name;
+                    toggleServiceMutation.isPending &&
+                    toggleServiceMutation.variables?.name === svc.name;
+                  const title = svc.display_name || svc.name;
                   return (
                     <div
                       key={svc.name}
@@ -478,17 +572,22 @@ export const StartupItemsView: React.FC = () => {
                           <Server className="h-4 w-4" />
                         </div>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[13px] font-medium text-white/92 font-mono">
-                              {svc.name}
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[13px] font-medium text-white/92 truncate">
+                              {title}
                             </span>
+                            {svc.display_name && svc.display_name !== svc.name && (
+                              <span className="text-[11px] text-white/40 font-mono">
+                                ({svc.name})
+                              </span>
+                            )}
                             <Badge variant={svc.is_running ? "emerald" : "neutral"}>
                               {svc.status}
                             </Badge>
                           </div>
-                          {svc.plist_path && (
+                          {svc.config_path && (
                             <p className="text-[10.5px] text-white/35 font-mono truncate">
-                              {svc.plist_path}
+                              {svc.config_path}
                             </p>
                           )}
                         </div>
@@ -497,8 +596,10 @@ export const StartupItemsView: React.FC = () => {
                       <Switch
                         checked={svc.is_running}
                         disabled={isBusy}
-                        ariaLabel={`Toggle Homebrew service ${svc.name}`}
-                        onChange={(next) => handleToggleBrew(svc.name, next)}
+                        ariaLabel={`Toggle service ${title}`}
+                        onChange={(next) =>
+                          handleToggleService(svc.name, title, next)
+                        }
                       />
                     </div>
                   );
@@ -513,26 +614,57 @@ export const StartupItemsView: React.FC = () => {
         <div className="flex-1 overflow-y-auto mac-scroll pb-2">
           {isExtLoading ? (
             <LoadingState
-              title="Scanning Audio Drivers, Helpers & System Extensions"
-              label="Inspecting CoreAudio HAL, PrivilegedHelperTools, and systemextensionsctl…"
+              title={
+                isWindows
+                  ? "Scanning Third-Party Scheduled Tasks"
+                  : "Scanning Audio Drivers, Helpers & System Extensions"
+              }
+              label={
+                isWindows
+                  ? "Querying Task Scheduler for non-Microsoft background tasks…"
+                  : "Inspecting CoreAudio HAL, PrivilegedHelperTools, and systemextensionsctl…"
+              }
             />
           ) : extensions.length === 0 ? (
             <EmptyState
-              title="No Third-Party Drivers or Extensions"
-              description="No third-party CoreAudio HAL plugins, root helper tools, or system extensions detected."
+              title={
+                isWindows
+                  ? "No Third-Party Scheduled Tasks"
+                  : "No Third-Party Drivers or Extensions"
+              }
+              description={
+                isWindows
+                  ? "No third-party background scheduled tasks were detected."
+                  : "No third-party CoreAudio HAL plugins, root helper tools, or system extensions detected."
+              }
             />
           ) : (
             <div className="space-y-2.5">
               <div className="px-1 flex items-center justify-between gap-2 text-[11.5px] text-white/50">
                 <span>
-                  Items marked <strong className="text-rose-300">Orphan</strong> have no matching app in /Applications.
+                  {isWindows ? (
+                    <>
+                      Items marked <strong className="text-rose-300">Orphan</strong> point to missing executables.
+                    </>
+                  ) : (
+                    <>
+                      Items marked <strong className="text-rose-300">Orphan</strong> have no matching app in /Applications.
+                    </>
+                  )}
                 </span>
                 <button
                   type="button"
-                  onClick={() => openSettingsMutation.mutate("network-extensions")}
+                  onClick={() =>
+                    openSettingsMutation.mutate(
+                      isWindows ? "startup" : "network-extensions"
+                    )
+                  }
                   className="text-[#5ac8fa] hover:underline flex items-center gap-1 cursor-pointer flex-shrink-0"
                 >
-                  Open Login Items & Extensions <ExternalLink className="h-3 w-3" />
+                  {isWindows
+                    ? "Open Startup Settings"
+                    : "Open Login Items & Extensions"}{" "}
+                  <ExternalLink className="h-3 w-3" />
                 </button>
               </div>
 
@@ -543,12 +675,16 @@ export const StartupItemsView: React.FC = () => {
                       ? Volume2
                       : ext.kind === "privileged_helper"
                       ? Wrench
+                      : ext.kind === "scheduled_task"
+                      ? CalendarClock
                       : Network;
                   const kindLabel =
                     ext.kind === "audio_driver"
                       ? "CoreAudio HAL"
                       : ext.kind === "privileged_helper"
                       ? "Root Helper"
+                      : ext.kind === "scheduled_task"
+                      ? "Scheduled Task"
                       : "Network Extension";
 
                   return (
@@ -587,11 +723,11 @@ export const StartupItemsView: React.FC = () => {
                       </div>
 
                       <div className="flex items-center gap-1.5 flex-shrink-0">
-                        {ext.path && (
+                        {isRevealableFilesystemPath(ext.path) && (
                           <button
                             type="button"
-                            title="Reveal in Finder"
-                            onClick={() => revealInFinder(ext.path!)}
+                            title={revealLabel}
+                            onClick={() => revealInFileManager(ext.path!)}
                             className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 hover:bg-white/[0.08] hover:text-white/90 transition-colors cursor-pointer"
                           >
                             <FolderOpen className="h-3.5 w-3.5" />
@@ -600,7 +736,11 @@ export const StartupItemsView: React.FC = () => {
                         {ext.can_delete && ext.path ? (
                           <button
                             type="button"
-                            title="Remove Driver / Helper (Admin)"
+                            title={
+                              isWindows
+                                ? "Remove Scheduled Task"
+                                : "Remove Driver / Helper (Admin)"
+                            }
                             onClick={() => setExtToRemove(ext)}
                             className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 hover:bg-[#ff453a]/15 hover:text-[#ff453a] transition-colors cursor-pointer"
                           >
@@ -611,11 +751,13 @@ export const StartupItemsView: React.FC = () => {
                             variant="secondary"
                             size="sm"
                             onClick={() =>
-                              openSettingsMutation.mutate("network-extensions")
+                              openSettingsMutation.mutate(
+                                isWindows ? "startup" : "network-extensions"
+                              )
                             }
                           >
                             <ExternalLink className="h-3 w-3" />
-                            Manage in Settings
+                            Manage in {platform.settings_app_name}
                           </Button>
                         )}
                       </div>
@@ -628,7 +770,7 @@ export const StartupItemsView: React.FC = () => {
         </div>
       )}
 
-      {/* Confirmation Sheet for LaunchAgent/Daemon */}
+      {/* Confirmation Sheet for Startup Entry / LaunchAgent */}
       {itemToRemove && (
         <Modal
           isOpen={Boolean(itemToRemove)}
@@ -640,9 +782,11 @@ export const StartupItemsView: React.FC = () => {
             <div className="flex items-start gap-2.5 p-3 rounded-[9px] border border-[#ff9f0a]/25 bg-[#ff9f0a]/10 text-[#ffd180] text-[12.5px] leading-snug">
               <AlertTriangle className="h-4 w-4 text-[#ff9f0a] flex-shrink-0 mt-0.5" />
               <span>
-                This unloads the service via launchctl and permanently removes the plist file.
+                {isWindows
+                  ? "This permanently removes the startup entry from the Registry or Startup folder."
+                  : "This unloads the service via launchctl and permanently removes the plist file."}
                 {itemToRemove.scope === "System" &&
-                  " macOS will prompt for administrator approval."}
+                  ` ${platform.os_label} will prompt for administrator approval.`}
               </span>
             </div>
 
@@ -680,7 +824,7 @@ export const StartupItemsView: React.FC = () => {
         </Modal>
       )}
 
-      {/* Confirmation Sheet for Audio Driver / Privileged Helper */}
+      {/* Confirmation Sheet for Driver / Helper / Scheduled Task */}
       {extToRemove && (
         <Modal
           isOpen={Boolean(extToRemove)}
@@ -692,8 +836,11 @@ export const StartupItemsView: React.FC = () => {
             <div className="flex items-start gap-2.5 p-3 rounded-[9px] border border-[#ff453a]/25 bg-[#ff453a]/10 text-[#fda4af] text-[12.5px] leading-snug">
               <ShieldAlert className="h-4 w-4 text-[#ff453a] flex-shrink-0 mt-0.5" />
               <span>
-                Removing a system driver or root helper requires macOS administrator privileges.
-                {extToRemove.kind === "audio_driver" &&
+                {isWindows
+                  ? "This permanently unregisters the scheduled task from Windows Task Scheduler. System-level tasks may prompt for UAC administrator approval."
+                  : "Removing a system driver or root helper requires macOS administrator privileges."}
+                {isMac &&
+                  extToRemove.kind === "audio_driver" &&
                   " CoreAudio will automatically restart after removal."}
               </span>
             </div>
@@ -718,7 +865,7 @@ export const StartupItemsView: React.FC = () => {
                 isLoading={removeExtMutation.isPending}
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Remove with Admin
+                {isWindows ? "Remove Task" : "Remove with Admin"}
               </Button>
             </div>
           </div>

@@ -3,7 +3,8 @@ import { LensNode } from "@/types";
 import { formatBytes, formatTimestamp } from "@/utils/formatters";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { revealInFinder } from "@/services/tauriClient";
+import { revealInFileManager } from "@/services/tauri";
+import { usePlatform } from "@/context/PlatformContext";
 import {
   Folder,
   Film,
@@ -47,6 +48,7 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
   onDeleteNode,
   isDeleting,
 }) => {
+  const { platform, revealLabel } = usePlatform();
   const getNodeIcon = (node: LensNode) => {
     if (node.is_dir) return <Folder className="h-4 w-4 text-[#0a84ff]" />;
     switch (node.file_type) {
@@ -118,7 +120,9 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
                 {diskUsedBytes > totalBytes && (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-white/45">
-                      Snapshots & Protected
+                      {platform.capabilities.apfs_snapshots
+                        ? "Snapshots & Protected"
+                        : "System & Protected"}
                     </span>
                     <span className="text-amber-300/90 font-medium">
                       {formatBytes(diskUsedBytes - totalBytes)}
@@ -131,8 +135,8 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
             {skippedCount > 0 && (
               <p className="pt-2 border-t border-white/[0.07] text-[11px] text-amber-300/80 leading-snug">
                 {skippedCount.toLocaleString()} protected{" "}
-                {skippedCount === 1 ? "folder" : "folders"} skipped by macOS
-                permissions.
+                {skippedCount === 1 ? "folder" : "folders"} skipped by{" "}
+                {platform.os_label} permissions.
               </p>
             )}
           </div>
@@ -149,11 +153,11 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
         <Button
           variant="secondary"
           size="sm"
-          onClick={() => revealInFinder(currentPath)}
+          onClick={() => revealInFileManager(currentPath)}
           className="w-full mt-3"
         >
           <FolderOpen className="h-3.5 w-3.5" />
-          Reveal in Finder
+          {revealLabel}
         </Button>
       </div>
     );
@@ -220,8 +224,8 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
           <div className="flex items-start gap-2 p-2.5 rounded-[9px] border border-amber-400/25 bg-amber-400/10 text-amber-200/90 text-[11.5px] leading-snug">
             <Lock className="h-3.5 w-3.5 text-amber-300 flex-shrink-0 mt-0.5" />
             <span>
-              Protected macOS path. Cannot be modified or deleted to keep your
-              system safe.
+              Protected {platform.os_label} path. Cannot be modified or deleted
+              to keep your system safe.
               {selectedNode.is_dir
                 ? " Open the folder to inspect items inside."
                 : ""}
@@ -274,11 +278,12 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => revealInFinder(selectedNode.path)}
+            title={revealLabel}
+            onClick={() => revealInFileManager(selectedNode.path)}
             className="flex-1"
           >
             <FolderOpen className="h-3.5 w-3.5" />
-            Finder
+            {platform.file_manager_name === "File Explorer" ? "Explorer" : platform.file_manager_name}
           </Button>
 
           <Button
@@ -289,7 +294,7 @@ export const SpaceLensDetailSidebar: React.FC<SpaceLensDetailSidebarProps> = ({
             isLoading={isDeleting}
             title={
               selectedNode.is_protected
-                ? "Protected macOS system path cannot be deleted"
+                ? `Protected ${platform.os_label} system path cannot be deleted`
                 : undefined
             }
             className="flex-1"

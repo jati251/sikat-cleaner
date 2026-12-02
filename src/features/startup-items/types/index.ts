@@ -1,11 +1,8 @@
-export interface StartupItem {
-  id: string;
-  name: string;
-  path: string;
-  label: string;
-  scope: "User" | "System";
-  is_enabled: boolean;
-}
+export type {
+  StartupItem,
+  BackgroundServiceItem,
+  BackgroundExtensionItem,
+} from "@/types";
 
 export interface ToggleStartupItemPayload {
   path: string;

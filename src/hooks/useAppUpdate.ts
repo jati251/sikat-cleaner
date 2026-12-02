@@ -5,7 +5,7 @@ import {
   downloadAndInstallUpdate,
   relaunchApp,
   AppUpdateInfo,
-} from "@/services/updaterService";
+} from "@/services/updater";
 
 export const APP_UPDATE_QUERY_KEY = ["app-update"] as const;
 

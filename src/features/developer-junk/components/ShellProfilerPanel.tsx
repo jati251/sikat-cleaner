@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
-import { revealInFinder } from "@/services/tauriClient";
+import { revealInFileManager } from "@/services/tauri";
+import { usePlatform } from "@/context/PlatformContext";
 import { toast } from "@/stores/useToastStore";
 import {
   Zap,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 
 export const ShellProfilerPanel: React.FC = () => {
+  const { platform, isWindows, revealLabel } = usePlatform();
   const {
     data: profile,
     isLoading,
@@ -33,14 +35,17 @@ export const ShellProfilerPanel: React.FC = () => {
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [successMsg, setSuccessMsg] = React.useState<string | null>(null);
 
+  const profileLabel = platform.shell_profile_label;
+  const shellTitle = profile?.shell_name || platform.shell_name;
+
   const handleOptimize = async () => {
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
       const updated = await optimizeMutation.mutateAsync();
-      const msg = `Optimized ~/.zshrc (backup saved at ~/.zshrc.sikat-backup). New startup time: ${updated.startup_ms} ms.`;
+      const msg = `Optimized ${profileLabel} (backup saved alongside profile). New startup time: ${updated.startup_ms} ms.`;
       setSuccessMsg(msg);
-      toast.success("~/.zshrc Optimized", `Startup time is now ${updated.startup_ms} ms.`);
+      toast.success(`${profileLabel} Optimized`, `Startup time is now ${updated.startup_ms} ms.`);
     } catch (e) {
       setErrorMsg(`Shell optimization failed: ${String(e)}`);
       toast.error("Shell Optimization Failed", String(e));
@@ -52,9 +57,9 @@ export const ShellProfilerPanel: React.FC = () => {
     setSuccessMsg(null);
     try {
       const restored = await restoreMutation.mutateAsync();
-      const msg = `Restored original ~/.zshrc from backup. Startup time: ${restored.startup_ms} ms.`;
+      const msg = `Restored original ${profileLabel} from backup. Startup time: ${restored.startup_ms} ms.`;
       setSuccessMsg(msg);
-      toast.info("~/.zshrc Restored", "Original backup restored.");
+      toast.info(`${profileLabel} Restored`, "Original backup restored.");
     } catch (e) {
       setErrorMsg(`Restore failed: ${String(e)}`);
       toast.error("Restore Failed", String(e));
@@ -64,8 +69,12 @@ export const ShellProfilerPanel: React.FC = () => {
   if (isLoading) {
     return (
       <LoadingState
-        title="Profiling Shell Startup (~/.zshrc)"
-        label="Benchmarking `zsh -i -c exit` and scanning for eager loaders…"
+        title={`Profiling ${platform.shell_name} Startup (${profileLabel})`}
+        label={
+          isWindows
+            ? "Benchmarking PowerShell profile load time and scanning for slow module imports…"
+            : "Benchmarking `zsh -i -c exit` and scanning for eager loaders…"
+        }
       />
     );
   }
@@ -117,19 +126,21 @@ export const ShellProfilerPanel: React.FC = () => {
             <span className={`text-[18px] font-bold leading-none ${speedColor}`}>
               {profile.startup_ms}ms
             </span>
-            <span className="text-[9.5px] text-white/40 mt-0.5">zsh init</span>
+            <span className="text-[9.5px] text-white/40 mt-0.5">
+              {shellTitle.toLowerCase()} init
+            </span>
           </div>
 
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h4 className="text-[13.5px] font-semibold text-white/92 flex items-center gap-1.5">
                 <Terminal className="h-3.5 w-3.5 text-[#bf5af2]" />
-                Zsh Startup Profiler
+                {shellTitle} Startup Profiler
               </h4>
               <Badge variant={speedBadge.variant}>{speedBadge.label}</Badge>
             </div>
             <p className="text-[11.5px] text-white/45 font-mono mt-0.5">
-              {profile.zshrc_path}
+              {profile.profile_path}
               {profile.has_backup ? " · backup available" : ""}
             </p>
           </div>
@@ -139,7 +150,8 @@ export const ShellProfilerPanel: React.FC = () => {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => revealInFinder(profile.zshrc_path)}
+            title={revealLabel}
+            onClick={() => revealInFileManager(profile.profile_path)}
           >
             <FolderOpen className="h-3.5 w-3.5" />
             Reveal
@@ -172,7 +184,7 @@ export const ShellProfilerPanel: React.FC = () => {
             onClick={handleOptimize}
           >
             <Zap className="h-3.5 w-3.5" />
-            Optimize ~/.zshrc
+            Optimize {profileLabel}
           </Button>
         </div>
       </div>
@@ -183,17 +195,19 @@ export const ShellProfilerPanel: React.FC = () => {
           <CheckCircle2 className="h-5 w-5 text-[#30d158] flex-shrink-0" />
           <div>
             <p className="text-[13px] font-medium text-white/92">
-              No shell startup bottlenecks found in ~/.zshrc
+              No shell startup bottlenecks found in {profileLabel}
             </p>
             <p className="text-[12px] text-white/50">
-              No eager NVM/SDKMAN loaders, blocking Oh-My-Zsh auto-updates, or duplicate PATH exports detected.
+              {isWindows
+                ? "No eager Conda hooks, slow Oh-My-Posh/Starship invocations, or duplicate PATH mutations detected."
+                : "No eager NVM/SDKMAN loaders, blocking Oh-My-Zsh auto-updates, or duplicate PATH exports detected."}
             </p>
           </div>
         </div>
       ) : (
         <div className="space-y-2">
           <h4 className="text-[11.5px] font-semibold text-white/55 px-1">
-            Detected ~/.zshrc Bottlenecks ({profile.bottlenecks.length})
+            Detected {profileLabel} Bottlenecks ({profile.bottlenecks.length})
           </h4>
           <div className="mac-group divide-y divide-white/[0.06]">
             {profile.bottlenecks.map((b) => (

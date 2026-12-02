@@ -2,24 +2,41 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_minio:
+        description: "Upload release artifacts & sikat-latest.json to MinIO S3"
+        type: boolean
+        default: true
   push:
     tags:
       - 'v*'
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  release:
-    name: Build & Release (${{ matrix.os }})
-    permissions:
-      contents: write
+  build:
+    name: Build (${{ matrix.label }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - label: macOS Apple Silicon (arm64)
+            os: macos-latest
             target: aarch64-apple-darwin
-            updater_platform: darwin-aarch64
-            # Tauri v2 emits a dedicated `.app.tar.gz` updater archive on macOS
-            updater_glob: '*.app.tar.gz'
+            platform_id: macos-arm64
+            run_tests: true
+          - label: macOS Intel (x64)
+            os: macos-latest
+            target: x86_64-apple-darwin
+            platform_id: macos-x64
+            run_tests: false
+          - label: Windows (x64)
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            platform_id: windows-x64
+            run_tests: true
 
     runs-on: ${{ matrix.os }}
 
@@ -36,92 +53,167 @@ jobs:
           node-version: 22
           cache: 'pnpm'
 
-      - name: Install Rust stable
+      - name: Install Rust stable (${{ matrix.target }})
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
 
-      - name: Install dependencies
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+          key: ${{ matrix.platform_id }}
+
+      - name: Install JS dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Build Web Frontend
+        env:
+          TAURI_ENV_PLATFORM: ${{ matrix.platform_id == 'windows-x64' && 'windows' || 'darwin' }}
         run: pnpm run build
 
-      - name: Build Tauri Desktop App
+      - name: Run Rust unit tests
+        if: matrix.run_tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: Build Tauri Desktop App (${{ matrix.target }})
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           TAURI_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
-        run: pnpm tauri build
+        run: pnpm tauri build --target ${{ matrix.target }}
 
-      - name: Upload Artifacts & Publish Updater Manifest (MinIO S3)
-        if: env.MINIO_ENDPOINT != ''
+      - name: Stage normalized artifacts & manifest fragment
+        shell: bash
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          BUNDLE_DIR="src-tauri/target/${{ matrix.target }}/release/bundle"
+          EXTRA_ARGS=()
+          if [ "${HAS_SIGNING_KEY}" = "true" ]; then
+            EXTRA_ARGS+=("--require-signature")
+          fi
+          node scripts/release/stage-artifacts.mjs \
+            --bundle-dir "$BUNDLE_DIR" \
+            --out-dir "staged/${{ matrix.platform_id }}" \
+            --platform "${{ matrix.platform_id }}" \
+            --version "$VERSION" \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Upload staged artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform_id }}
+          path: staged/${{ matrix.platform_id }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish (MinIO S3 & GitHub Release)
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-staging
+
+      - name: Collect flat release files & build updater manifests
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          TAG="${GITHUB_REF_NAME:-v${VERSION}}"
+
+          mkdir -p dist-release/all dist-release/github
+
+          # Copy all versioned + alias artifacts into a flat folder for MinIO
+          find release-staging -type f \( -path "*/versioned/*" -o -path "*/aliases/*" \) \
+            -exec cp -v {} dist-release/all/ \;
+
+          # Copy all versioned files + clean OS-named installers for GitHub Release
+          find release-staging -type f -path "*/versioned/*" \
+            -exec cp -v {} dist-release/github/ \;
+
+          # Build MinIO updater manifest (sikat-latest.json)
+          node scripts/release/merge-manifest.mjs \
+            --fragments release-staging \
+            --base-url "https://releases.cekcok.my.id/cekcok-releases" \
+            --output "dist-release/sikat-latest.json" \
+            --version "$VERSION" \
+            --pub-date "$PUB_DATE" \
+            --notes "Sikat Cleaner v${VERSION} for macOS (Apple Silicon & Intel) and Windows (x64)."
+
+          # Build GitHub Release fallback updater manifest (latest.json)
+          node scripts/release/merge-manifest.mjs \
+            --fragments release-staging \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" \
+            --output "dist-release/github/latest.json" \
+            --version "$VERSION" \
+            --pub-date "$PUB_DATE" \
+            --notes "Sikat Cleaner v${VERSION} for macOS (Apple Silicon & Intel) and Windows (x64)."
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          echo "=== Generated sikat-latest.json ==="
+          cat dist-release/sikat-latest.json
+
+      - name: Publish artifacts & sikat-latest.json to MinIO S3
+        if: github.event_name != 'workflow_dispatch' || inputs.publish_minio
         shell: bash
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MINIO_ACCESS_KEY }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.MINIO_SECRET_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_EC2_METADATA_DISABLED: "true"
           MINIO_ENDPOINT: ${{ secrets.MINIO_ENDPOINT }}
-          UPDATER_PLATFORM: ${{ matrix.updater_platform }}
+          MINIO_BUCKET: cekcok-releases
         run: |
           set -euo pipefail
-          VERSION=$(node -p "require('./package.json').version")
-          BUNDLE_DIR="src-tauri/target/release/bundle"
-          PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          UPDATER_GLOB="${{ matrix.updater_glob }}"
-
-          echo "🚀 Uploading ${{ matrix.os }} artifacts for Sikat Cleaner v${VERSION} to ${MINIO_ENDPOINT}..."
-
-          # Upload installer dmg
-          DMG_FILE=$(find "$BUNDLE_DIR/dmg" -name "*.dmg" 2>/dev/null | head -n 1)
-          if [ -n "$DMG_FILE" ] && [ -f "$DMG_FILE" ]; then
-            DMG_NAME=$(basename "$DMG_FILE")
-            cp "$DMG_FILE" "$BUNDLE_DIR/dmg/SikatCleaner.dmg"
-            aws s3 cp "$DMG_FILE" "s3://cekcok-releases/$DMG_NAME" --endpoint-url "$MINIO_ENDPOINT"
-            aws s3 cp "$DMG_FILE" "s3://cekcok-releases/SikatCleaner-macos.dmg" --endpoint-url "$MINIO_ENDPOINT"
-            aws s3 cp "$DMG_FILE" "s3://cekcok-releases/SikatCleaner.dmg" --endpoint-url "$MINIO_ENDPOINT"
+          if [ -z "${MINIO_ENDPOINT:-}" ] || [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; then
+            echo "::notice::MinIO secrets (MINIO_ENDPOINT / MINIO_ACCESS_KEY / MINIO_SECRET_KEY) not configured; skipping MinIO upload."
+            exit 0
           fi
 
-          # Locate updater artifact (.app.tar.gz + .sig)
-          UPDATER_FILE=$(find "$BUNDLE_DIR" -name "$UPDATER_GLOB" 2>/dev/null | head -n 1)
-          UPDATER_SIG="${UPDATER_FILE}.sig"
-          if [ -z "$UPDATER_FILE" ] || [ ! -f "$UPDATER_FILE" ] || [ ! -f "$UPDATER_SIG" ]; then
-            echo "::error::Updater artifact not found (glob=$UPDATER_GLOB under $BUNDLE_DIR)."
-            exit 1
-          fi
-          UPDATER_NAME=$(basename "$UPDATER_FILE")
-          SIG_CONTENT=$(cat "$UPDATER_SIG")
+          echo "Uploading Sikat Cleaner v${{ steps.prepare.outputs.version }} artifacts to MinIO (${MINIO_ENDPOINT}/${MINIO_BUCKET})..."
+          for file in dist-release/all/*; do
+            [ -f "$file" ] || continue
+            name=$(basename "$file")
+            echo " -> s3://${MINIO_BUCKET}/${name}"
+            aws s3 cp "$file" "s3://${MINIO_BUCKET}/${name}" \
+              --endpoint-url "$MINIO_ENDPOINT" \
+              --no-progress
+          done
 
-          echo "Uploading updater artifact $UPDATER_NAME + signature..."
-          NORMALIZED_UPDATER="SikatCleaner.app.tar.gz"
-          aws s3 cp "$UPDATER_FILE" "s3://cekcok-releases/$UPDATER_NAME" --endpoint-url "$MINIO_ENDPOINT"
-          aws s3 cp "$UPDATER_SIG" "s3://cekcok-releases/${UPDATER_NAME}.sig" --endpoint-url "$MINIO_ENDPOINT"
-          aws s3 cp "$UPDATER_FILE" "s3://cekcok-releases/$NORMALIZED_UPDATER" --endpoint-url "$MINIO_ENDPOINT"
-          aws s3 cp "$UPDATER_SIG" "s3://cekcok-releases/${NORMALIZED_UPDATER}.sig" --endpoint-url "$MINIO_ENDPOINT"
+          # Upload sikat-latest.json LAST (atomic cutover once all binaries are already uploaded)
+          aws s3 cp "dist-release/sikat-latest.json" "s3://${MINIO_BUCKET}/sikat-latest.json" \
+            --endpoint-url "$MINIO_ENDPOINT" \
+            --content-type "application/json" \
+            --cache-control "no-cache, no-store, must-revalidate" \
+            --no-progress
 
-          # Merge into sikat-latest.json
-          aws s3 cp "s3://cekcok-releases/sikat-latest.json" sikat-latest.json --endpoint-url "$MINIO_ENDPOINT" 2>/dev/null || echo "{}" > sikat-latest.json
+          echo "Published multi-platform sikat-latest.json for v${{ steps.prepare.outputs.version }}."
 
-          export SIG_CONTENT
-          node -e "
-            const fs = require('fs');
-            let data = {};
-            try { data = JSON.parse(fs.readFileSync('sikat-latest.json', 'utf8')); } catch (e) {}
-            data.version = '$VERSION';
-            data.notes = 'Sikat Cleaner v$VERSION update.';
-            data.pub_date = '$PUB_DATE';
-            data.platforms = data.platforms || {};
-            data.platforms[process.env.UPDATER_PLATFORM] = {
-              signature: process.env.SIG_CONTENT,
-              url: 'https://releases.cekcok.my.id/cekcok-releases/$NORMALIZED_UPDATER'
-            };
-            fs.writeFileSync('sikat-latest.json', JSON.stringify(data, null, 2));
-          "
-
-          aws s3 cp sikat-latest.json "s3://cekcok-releases/sikat-latest.json" --endpoint-url "$MINIO_ENDPOINT"
-          echo "Published ${UPDATER_PLATFORM} entry for v$VERSION to MinIO."
-
-      - name: Create / Update GitHub Release
+      - name: Create / Update Unified GitHub Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
@@ -130,6 +222,12 @@ jobs:
           prerelease: false
           generate_release_notes: true
           body: |
+            ### Downloads
+            - **macOS (Apple Silicon — M1/M2/M3/M4)**: `SikatCleaner-v${{ steps.prepare.outputs.version }}-macos-arm64.dmg`
+            - **macOS (Intel x64)**: `SikatCleaner-v${{ steps.prepare.outputs.version }}-macos-x64.dmg`
+            - **Windows 10/11 (x64 — Recommended NSIS Installer)**: `SikatCleaner-v${{ steps.prepare.outputs.version }}-windows-x64-setup.exe`
+            - **Windows 10/11 (x64 — MSI Installer)**: `SikatCleaner-v${{ steps.prepare.outputs.version }}-windows-x64.msi`
+
             ### macOS Installation Note (Unsigned Build)
             Because this free open-source build is not notarized with a paid Apple Developer ID, macOS Gatekeeper may show *"Sikat Cleaner is damaged and can't be opened"* after downloading from a browser.
 
@@ -137,9 +235,10 @@ jobs:
             ```bash
             xattr -cr "/Applications/Sikat Cleaner.app"
             ```
+
+            ### Windows Installation Note (Unsigned Build)
+            Because this build is not signed with a paid Authenticode certificate, Windows Defender SmartScreen may prompt *"Windows protected your PC"*. Click **More info → Run anyway** to launch the installer.
           files: |
-            src-tauri/target/release/bundle/dmg/*.dmg
-            src-tauri/target/release/bundle/macos/*.app.tar.gz
-            src-tauri/target/release/bundle/macos/*.app.tar.gz.sig
+            dist-release/github/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

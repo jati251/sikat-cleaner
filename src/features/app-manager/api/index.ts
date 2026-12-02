@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { safeInvoke } from "@/services/tauriClient";
+import { safeInvoke } from "@/services/tauri";
 import { AppItem, ScanSummary } from "@/types";
 
 export const APPLICATIONS_QUERY_KEY = ["applications"] as const;
@@ -34,13 +34,16 @@ export function useUninstallAppMutation() {
     mutationFn: async ({
       appPath,
       leftoverPaths,
+      uninstallCommand,
     }: {
       appPath: string;
       leftoverPaths: string[];
+      uninstallCommand?: string | null;
     }) => {
       return await safeInvoke<void>("uninstall_app", {
         appPath,
         leftoverPaths,
+        uninstallCommand: uninstallCommand ?? null,
       });
     },
     onSuccess: () => {

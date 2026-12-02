@@ -1,18 +1,16 @@
 import React from "react";
 import {
+  useRepairTasksQuery,
+  useRunRepairTaskMutation,
   useRunSafeRepairBundleMutation,
-  useThinApfsSnapshotsMutation,
-  useRebuildLaunchServicesMutation,
-  useRebuildSpotlightMutation,
-  useRestartCoreAudioMutation,
-  useRestartBluetoothMutation,
-  useVerifyBootDiskMutation,
 } from "../api";
-import { RepairActionResult } from "@/types";
+import { RepairActionResult, RepairTaskMeta } from "@/types";
+import { usePlatform } from "@/context/PlatformContext";
 import { toast } from "@/stores/useToastStore";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
+import { LoadingState } from "@/components/ui/LoadingState";
 import { OperationProgressModal } from "@/components/ui/OperationProgressModal";
 import {
   Sparkles,
@@ -27,39 +25,76 @@ import {
   Wrench,
 } from "lucide-react";
 
-interface RepairTaskItem {
-  id: string;
-  title: string;
-  description: string;
-  actionLabel: string;
-  requiresAdmin?: boolean;
-  icon: React.ElementType;
-  iconColor: string;
-  iconBg: string;
-  isPending: boolean;
-  onRun: () => Promise<void>;
-}
+const TASK_ICON_MAP: Record<string, React.ElementType> = {
+  layers: Layers,
+  "link-2": Link2,
+  "hard-drive": HardDrive,
+  search: Search,
+  "volume-2": Volume2,
+  bluetooth: Bluetooth,
+  sparkles: Sparkles,
+  wrench: Wrench,
+};
+
+const TASK_COLOR_MAP: Record<
+  RepairTaskMeta["color"],
+  { iconColor: string; iconBg: string }
+> = {
+  cyan: {
+    iconColor: "text-[#5ac8fa]",
+    iconBg: "bg-[#5ac8fa]/12 border-[#5ac8fa]/20",
+  },
+  purple: {
+    iconColor: "text-[#bf5af2]",
+    iconBg: "bg-[#bf5af2]/12 border-[#bf5af2]/20",
+  },
+  emerald: {
+    iconColor: "text-[#30d158]",
+    iconBg: "bg-[#30d158]/12 border-[#30d158]/20",
+  },
+  blue: {
+    iconColor: "text-[#0a84ff]",
+    iconBg: "bg-[#0a84ff]/12 border-[#0a84ff]/20",
+  },
+  amber: {
+    iconColor: "text-[#ff9f0a]",
+    iconBg: "bg-[#ff9f0a]/12 border-[#ff9f0a]/20",
+  },
+  sky: {
+    iconColor: "text-[#64d2ff]",
+    iconBg: "bg-[#64d2ff]/12 border-[#64d2ff]/20",
+  },
+};
+
+const MODAL_TASK_IDS = new Set([
+  "verify_boot_disk",
+  "dism_component_cleanup",
+  "clean_windows_update_cache",
+]);
 
 export const RepairCenterPanel: React.FC = () => {
+  const { platform, isWindows } = usePlatform();
+  const { data: repairTasks = [], isLoading: isTasksLoading } =
+    useRepairTasksQuery(true);
   const safeBundleMutation = useRunSafeRepairBundleMutation();
-  const thinSnapshotsMutation = useThinApfsSnapshotsMutation();
-  const launchServicesMutation = useRebuildLaunchServicesMutation();
-  const spotlightMutation = useRebuildSpotlightMutation();
-  const coreAudioMutation = useRestartCoreAudioMutation();
-  const bluetoothMutation = useRestartBluetoothMutation();
-  const verifyDiskMutation = useVerifyBootDiskMutation();
+  const runTaskMutation = useRunRepairTaskMutation();
 
   const [lastResult, setLastResult] = React.useState<RepairActionResult | null>(
     null
   );
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [completedId, setCompletedId] = React.useState<string | null>(null);
+  const [activeTask, setActiveTask] = React.useState<RepairTaskMeta | null>(
+    null
+  );
 
   const runAction = async (
     id: string,
-    executor: () => Promise<RepairActionResult>
+    executor: () => Promise<RepairActionResult>,
+    taskMeta?: RepairTaskMeta
   ) => {
     setErrorMsg(null);
+    if (taskMeta) setActiveTask(taskMeta);
     try {
       const res = await executor();
       setLastResult(res);
@@ -72,106 +107,30 @@ export const RepairCenterPanel: React.FC = () => {
     } catch (e) {
       setErrorMsg(String(e));
       toast.error("Repair Action Failed", String(e));
+    } finally {
+      setActiveTask(null);
     }
   };
 
-  const repairTasks: RepairTaskItem[] = [
-    {
-      id: "thin-snapshots",
-      title: "Thin APFS Local Snapshots",
-      description:
-        "Reclaims hidden 'Purgeable' & Time Machine local snapshots inflating macOS System Data.",
-      actionLabel: "Thin Snapshots",
-      icon: Layers,
-      iconColor: "text-[#5ac8fa]",
-      iconBg: "bg-[#5ac8fa]/12 border-[#5ac8fa]/20",
-      isPending: thinSnapshotsMutation.isPending,
-      onRun: () =>
-        runAction("thin-snapshots", () => thinSnapshotsMutation.mutateAsync()),
-    },
-    {
-      id: "launch-services",
-      title: "Rebuild LaunchServices Database",
-      description:
-        "Fixes duplicate 'Open With' menu items, broken file associations, and stale app icons.",
-      actionLabel: "Rebuild",
-      icon: Link2,
-      iconColor: "text-[#bf5af2]",
-      iconBg: "bg-[#bf5af2]/12 border-[#bf5af2]/20",
-      isPending: launchServicesMutation.isPending,
-      onRun: () =>
-        runAction("launch-services", () =>
-          launchServicesMutation.mutateAsync()
-        ),
-    },
-    {
-      id: "verify-disk",
-      title: "Verify Boot APFS Volume (Read-Only)",
-      description:
-        "Non-destructive diskutil integrity check on your startup APFS filesystem.",
-      actionLabel: "Verify",
-      icon: HardDrive,
-      iconColor: "text-[#30d158]",
-      iconBg: "bg-[#30d158]/12 border-[#30d158]/20",
-      isPending: verifyDiskMutation.isPending,
-      onRun: () =>
-        runAction("verify-disk", () => verifyDiskMutation.mutateAsync()),
-    },
-    {
-      id: "spotlight-index",
-      title: "Rebuild Spotlight Search Index",
-      description:
-        "Fixes missing Spotlight/Finder search results or stuck mds/spotlightknowledged CPU spikes.",
-      actionLabel: "Reindex",
-      requiresAdmin: true,
-      icon: Search,
-      iconColor: "text-[#0a84ff]",
-      iconBg: "bg-[#0a84ff]/12 border-[#0a84ff]/20",
-      isPending: spotlightMutation.isPending,
-      onRun: () =>
-        runAction("spotlight-index", () => spotlightMutation.mutateAsync()),
-    },
-    {
-      id: "core-audio",
-      title: "Restart CoreAudio Daemon",
-      description:
-        "Fixes crackling audio, silent outputs, or stuck microphones without rebooting your Mac.",
-      actionLabel: "Restart Audio",
-      requiresAdmin: true,
-      icon: Volume2,
-      iconColor: "text-[#ff9f0a]",
-      iconBg: "bg-[#ff9f0a]/12 border-[#ff9f0a]/20",
-      isPending: coreAudioMutation.isPending,
-      onRun: () =>
-        runAction("core-audio", () => coreAudioMutation.mutateAsync()),
-    },
-    {
-      id: "bluetooth",
-      title: "Reset Bluetooth Daemon",
-      description:
-        "Recovers flaky AirPods, wireless mouse, or keyboard connections cleanly.",
-      actionLabel: "Reset BT",
-      requiresAdmin: true,
-      icon: Bluetooth,
-      iconColor: "text-[#64d2ff]",
-      iconBg: "bg-[#64d2ff]/12 border-[#64d2ff]/20",
-      isPending: bluetoothMutation.isPending,
-      onRun: () => runAction("bluetooth", () => bluetoothMutation.mutateAsync()),
-    },
-  ];
+  const showProgressModal =
+    safeBundleMutation.isPending ||
+    (runTaskMutation.isPending &&
+      Boolean(activeTask && MODAL_TASK_IDS.has(activeTask.id)));
 
   return (
     <div className="space-y-4 pb-4">
       <OperationProgressModal
-        isOpen={safeBundleMutation.isPending || verifyDiskMutation.isPending}
+        isOpen={showProgressModal}
         title={
-          verifyDiskMutation.isPending
-            ? "Verifying APFS Boot Volume"
-            : "Running Optimize & Repair Routine"
+          activeTask
+            ? activeTask.title
+            : `Running ${platform.os_label} Optimize & Repair Routine`
         }
         stage={
-          verifyDiskMutation.isPending
-            ? "Running read-only diskutil verifyVolume /…"
+          activeTask
+            ? activeTask.progress_stage
+            : isWindows
+            ? "Flushing DNS, rebuilding thumbnail & icon caches, cleaning temp files, and trimming memory…"
             : "Flushing DNS, resetting QuickLook & font caches, thinning APFS snapshots…"
         }
         indeterminate={true}
@@ -190,12 +149,14 @@ export const RepairCenterPanel: React.FC = () => {
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-[14px] font-semibold text-white/95">
-                1-Click Safe Optimize & Repair Routine
+                1-Click Safe Optimize &amp; Repair Routine
               </h3>
               <Badge variant="emerald">Zero Risk</Badge>
             </div>
             <p className="text-[12px] text-white/50 mt-0.5">
-              Flushes DNS, resets QuickLook & font caches, thins local APFS snapshots, and releases inactive disk buffers in one pass.
+              {isWindows
+                ? "Flushes DNS, resets thumbnail & icon caches, cleans safe user temp files, and trims idle memory working sets in one pass."
+                : "Flushes DNS, resets QuickLook & font caches, thins local APFS snapshots, and releases inactive disk buffers in one pass."}
             </p>
           </div>
         </div>
@@ -252,59 +213,81 @@ export const RepairCenterPanel: React.FC = () => {
         </div>
       )}
 
-      {/* Targeted macOS Repair Actions */}
+      {/* Data-Driven OS Repair Toolkit */}
       <div className="space-y-2">
         <h3 className="text-[11.5px] font-semibold text-white/55 px-1">
-          macOS System Repair Toolkit
+          {platform.os_label} System Repair Toolkit
         </h3>
 
-        <div className="mac-group divide-y divide-white/[0.06]">
-          {repairTasks.map((task) => {
-            const Icon = task.icon;
-            return (
-              <div
-                key={task.id}
-                className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-white/[0.025] transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className={`h-8 w-8 rounded-[8px] border flex items-center justify-center flex-shrink-0 ${task.iconBg} ${task.iconColor}`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-[13px] font-medium text-white/92">
-                        {task.title}
-                      </h4>
-                      {task.requiresAdmin && <Badge variant="amber">Admin</Badge>}
-                    </div>
-                    <p className="text-[12px] text-white/50 truncate">
-                      {task.description}
-                    </p>
-                  </div>
-                </div>
+        {isTasksLoading ? (
+          <LoadingState
+            title={`Loading ${platform.os_label} Repair Toolkit`}
+            label="Preparing native maintenance and repair tasks…"
+          />
+        ) : (
+          <div className="mac-group divide-y divide-white/[0.06]">
+            {repairTasks.map((task) => {
+              const Icon = TASK_ICON_MAP[task.icon] ?? Wrench;
+              const palette =
+                TASK_COLOR_MAP[task.color] ?? TASK_COLOR_MAP.cyan;
+              const isTaskPending =
+                runTaskMutation.isPending &&
+                runTaskMutation.variables === task.id;
 
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={task.onRun}
-                  isLoading={task.isPending}
-                  className="flex-shrink-0"
+              return (
+                <div
+                  key={task.id}
+                  className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-white/[0.025] transition-colors"
                 >
-                  {completedId === task.id && !task.isPending ? (
-                    <>
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[#30d158]" />
-                      Done
-                    </>
-                  ) : (
-                    task.actionLabel
-                  )}
-                </Button>
-              </div>
-            );
-          })}
-        </div>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`h-8 w-8 rounded-[8px] border flex items-center justify-center flex-shrink-0 ${palette.iconBg} ${palette.iconColor}`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="text-[13px] font-medium text-white/92">
+                          {task.title}
+                        </h4>
+                        {task.requires_admin && (
+                          <Badge variant="amber">Admin</Badge>
+                        )}
+                      </div>
+                      <p className="text-[12px] text-white/50 truncate">
+                        {task.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      runAction(
+                        task.id,
+                        () => runTaskMutation.mutateAsync(task.id),
+                        task
+                      )
+                    }
+                    isLoading={isTaskPending}
+                    disabled={runTaskMutation.isPending && !isTaskPending}
+                    className="flex-shrink-0"
+                  >
+                    {completedId === task.id && !isTaskPending ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#30d158]" />
+                        Done
+                      </>
+                    ) : (
+                      task.action_label
+                    )}
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

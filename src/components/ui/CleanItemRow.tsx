@@ -2,7 +2,9 @@ import React from "react";
 import { Checkbox } from "./Checkbox";
 import { Badge } from "./Badge";
 import { formatBytes } from "@/utils/formatters";
-import { revealInFinder } from "@/services/tauriClient";
+import { isRevealableFilesystemPath } from "@/utils/path";
+import { revealInFileManager } from "@/services/tauri";
+import { usePlatform } from "@/context/PlatformContext";
 import { CleanItem } from "@/types";
 import { FolderOpen } from "lucide-react";
 
@@ -22,13 +24,14 @@ export const CleanItemRow: React.FC<CleanItemRowProps> = ({
   badgeVariant = "cyan",
   showCategoryBadge = true,
 }) => {
+  const { revealLabel } = usePlatform();
+  const canReveal = isRevealableFilesystemPath(item.path);
+
   return (
     <div
       onClick={() => onToggle(item.id)}
       className={`group flex items-center justify-between px-3.5 py-2.5 transition-colors cursor-pointer gap-3 ${
-        isSelected
-          ? "bg-sky-400/[0.11]"
-          : "hover:bg-sky-200/[0.04]"
+        isSelected ? "bg-sky-400/[0.11]" : "hover:bg-sky-200/[0.04]"
       }`}
     >
       <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -54,9 +57,11 @@ export const CleanItemRow: React.FC<CleanItemRowProps> = ({
               {item.description}
             </p>
           )}
-          <p className="text-[11px] font-mono text-white/35 truncate mt-0.5 select-text">
-            {item.path}
-          </p>
+          {canReveal && (
+            <p className="text-[11px] font-mono text-white/35 truncate mt-0.5 select-text">
+              {item.path}
+            </p>
+          )}
         </div>
       </div>
 
@@ -64,18 +69,20 @@ export const CleanItemRow: React.FC<CleanItemRowProps> = ({
         <span className="text-[12.5px] font-medium text-white/85 tabular-nums">
           {formatBytes(item.size_bytes)}
         </span>
-        <button
-          type="button"
-          title="Reveal in Finder"
-          aria-label={`Reveal ${item.title} in Finder`}
-          onClick={(e) => {
-            e.stopPropagation();
-            revealInFinder(item.path);
-          }}
-          className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 opacity-60 group-hover:opacity-100 hover:bg-white/[0.08] hover:text-white/90 transition-all cursor-pointer"
-        >
-          <FolderOpen className="h-3.5 w-3.5" />
-        </button>
+        {canReveal && (
+          <button
+            type="button"
+            title={revealLabel}
+            aria-label={`${revealLabel}: ${item.title}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              void revealInFileManager(item.path);
+            }}
+            className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 opacity-60 group-hover:opacity-100 hover:bg-white/[0.08] hover:text-white/90 transition-all cursor-pointer"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );

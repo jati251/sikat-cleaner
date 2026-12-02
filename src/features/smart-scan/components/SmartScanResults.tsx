@@ -21,6 +21,16 @@ interface SmartScanResultsProps {
   onClearAll: () => void;
 }
 
+const COLLAPSED_BY_DEFAULT = new Set([
+  "App State & Temp",
+  "Old Installers",
+  "Trash Bins",
+  "Recycle Bin",
+  "System Logs",
+  "System & Crash Logs",
+  "Windows Update & Delivery",
+]);
+
 export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
   summary,
   selectedIds,
@@ -29,28 +39,21 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
   onSelectAll,
   onClearAll,
 }) => {
-  const [expandedCategories, setExpandedCategories] = React.useState<
+  const [expandedOverrides, setExpandedOverrides] = React.useState<
     Record<string, boolean>
-  >({
-    "User Application Caches": true,
-    "Browser Caches": true,
-    "Communication & Media": true,
-    "Xcode Junk": true,
-    "Package Managers": true,
-    "IDE & Editor Caches": true,
-    "Containers & Runtimes": true,
-    "App State & Temp": false,
-    "Old Installers": false,
-    "Trash Bins": false,
-    "System Logs": false,
-  });
+  >({});
 
   const selectedSet = React.useMemo(() => new Set(selectedIds), [selectedIds]);
 
+  const isCategoryExpanded = (cat: string) =>
+    cat in expandedOverrides
+      ? expandedOverrides[cat]
+      : !COLLAPSED_BY_DEFAULT.has(cat);
+
   const toggleCategory = (cat: string) => {
-    setExpandedCategories((prev) => ({
+    setExpandedOverrides((prev) => ({
       ...prev,
-      [cat]: !prev[cat],
+      [cat]: !isCategoryExpanded(cat),
     }));
   };
 
@@ -67,11 +70,15 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
     if (
       category.includes("Xcode") ||
       category.includes("Package") ||
-      category.includes("Developer")
+      category.includes("Developer") ||
+      category.includes("IDE") ||
+      category.includes("AI") ||
+      category.includes("SDK") ||
+      category.includes("Containers")
     ) {
       return <Terminal className="h-4 w-4 text-[#bf5af2]" />;
     }
-    if (category.includes("Trash")) {
+    if (category.includes("Trash") || category.includes("Recycle")) {
       return <Trash2 className="h-4 w-4 text-[#ff453a]" />;
     }
     return <HardDrive className="h-4 w-4 text-[#5ac8fa]" />;
@@ -105,10 +112,10 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
         </Badge>
       </div>
 
-      {/* macOS Disclosure Groups */}
+      {/* Disclosure Groups */}
       <div className="space-y-2">
         {Object.entries(summary.categories).map(([catName, catData]) => {
-          const isExpanded = Boolean(expandedCategories[catName]);
+          const isExpanded = isCategoryExpanded(catName);
           const catItemIds = catData.items.map((i) => i.id);
           const allCatSelected =
             catItemIds.length > 0 &&

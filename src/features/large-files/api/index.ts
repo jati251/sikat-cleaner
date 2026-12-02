@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { safeInvoke } from "@/services/tauriClient";
+import { safeInvoke } from "@/services/tauri";
 import { LargeFileItem, StorageOverview } from "@/types";
 
 export const LARGE_FILES_ADVANCED_QUERY_KEY = ["large-files-advanced"] as const;

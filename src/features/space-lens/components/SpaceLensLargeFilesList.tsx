@@ -9,7 +9,8 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useItemSelection } from "@/hooks/useItemSelection";
 import { formatBytes, formatTimestamp } from "@/utils/formatters";
-import { revealInFinder } from "@/services/tauriClient";
+import { revealInFileManager } from "@/services/tauri";
+import { usePlatform } from "@/context/PlatformContext";
 import {
   Film,
   Archive,
@@ -40,15 +41,6 @@ export interface SpaceLensLargeFilesListProps {
   isDeleting: boolean;
 }
 
-const FILE_TYPE_TABS: TabOption[] = [
-  { id: "all", label: "All Files" },
-  { id: "video", label: "Video" },
-  { id: "disk_image", label: "DMG / ISO" },
-  { id: "archive", label: "Archives" },
-  { id: "document", label: "Documents" },
-  { id: "audio", label: "Audio" },
-];
-
 const MIN_SIZE_OPTIONS = [50, 100, 500, 1000];
 
 export const SpaceLensLargeFilesList: React.FC<
@@ -61,9 +53,22 @@ export const SpaceLensLargeFilesList: React.FC<
   onDeleteSelected,
   isDeleting,
 }) => {
+  const { isMac, revealLabel } = usePlatform();
   const [fileTypeFilter, setFileTypeFilter] = React.useState<string>("all");
   const [sortBy, setSortBy] = React.useState<LargeFileSortOption>("size_desc");
   const [confirmOpen, setConfirmOpen] = React.useState(false);
+
+  const fileTypeTabs = React.useMemo<TabOption[]>(
+    () => [
+      { id: "all", label: "All Files" },
+      { id: "video", label: "Video" },
+      { id: "disk_image", label: isMac ? "DMG / ISO" : "ISO / IMG" },
+      { id: "archive", label: "Archives" },
+      { id: "document", label: "Documents" },
+      { id: "audio", label: "Audio" },
+    ],
+    [isMac]
+  );
 
   const filteredAndSortedFiles = React.useMemo(() => {
     let result = files;
@@ -138,7 +143,7 @@ export const SpaceLensLargeFilesList: React.FC<
       {/* Filters & Threshold Bar */}
       <div className="flex items-center justify-between gap-3 flex-shrink-0 flex-wrap">
         <CategoryTabs
-          tabs={FILE_TYPE_TABS}
+          tabs={fileTypeTabs}
           activeTab={fileTypeFilter}
           onChange={setFileTypeFilter}
         />
@@ -324,11 +329,11 @@ export const SpaceLensLargeFilesList: React.FC<
                       </span>
                       <button
                         type="button"
-                        title="Reveal in Finder"
-                        aria-label={`Reveal ${file.name} in Finder`}
+                        title={revealLabel}
+                        aria-label={`${revealLabel}: ${file.name}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          revealInFinder(file.path);
+                          revealInFileManager(file.path);
                         }}
                         className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 opacity-60 group-hover:opacity-100 hover:bg-white/[0.08] hover:text-white/90 transition-all cursor-pointer"
                       >

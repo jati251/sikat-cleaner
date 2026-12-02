@@ -10,11 +10,13 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { formatBytes } from "@/utils/formatters";
-import { revealInFinder } from "@/services/tauriClient";
+import { revealInFileManager } from "@/services/tauri";
+import { usePlatform } from "@/context/PlatformContext";
 import { Trash2, Lock, FolderOpen, Layers } from "lucide-react";
 
 export const RuntimeVersionsPanel: React.FC = () => {
   const queryClient = useQueryClient();
+  const { isWindows, revealLabel } = usePlatform();
   const { data: runtimes = [], isLoading } = useRuntimeVersionsQuery(true);
   const cleanMutation = useCleanMutation();
   const setLastReclaimed = useAppStore((s) => s.setLastReclaimed);
@@ -75,7 +77,11 @@ export const RuntimeVersionsPanel: React.FC = () => {
     return (
       <LoadingState
         title="Scanning Installed Runtime Versions"
-        label="Inspecting ~/.nvm, ~/.rustup/toolchains, and ~/.sdkman/candidates…"
+        label={
+          isWindows
+            ? "Inspecting nvm-windows, fnm, rustup toolchains, and SDKMAN candidates…"
+            : "Inspecting ~/.nvm, ~/.fnm, ~/.rustup/toolchains, and ~/.sdkman/candidates…"
+        }
       />
     );
   }
@@ -84,7 +90,7 @@ export const RuntimeVersionsPanel: React.FC = () => {
     return (
       <EmptyState
         title="No Version Manager Runtimes Found"
-        description="No NVM, Rustup, or SDKMAN installations were detected in your home directory."
+        description="No NVM, fnm, Rustup, or SDKMAN installations were detected."
       />
     );
   }
@@ -194,8 +200,8 @@ export const RuntimeVersionsPanel: React.FC = () => {
                 </span>
                 <button
                   type="button"
-                  title="Reveal in Finder"
-                  onClick={() => revealInFinder(rt.path)}
+                  title={revealLabel}
+                  onClick={() => revealInFileManager(rt.path)}
                   className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 hover:bg-white/[0.08] hover:text-white/90 transition-colors cursor-pointer"
                 >
                   <FolderOpen className="h-3.5 w-3.5" />

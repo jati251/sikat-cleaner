@@ -1,6 +1,6 @@
 import type React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { safeInvoke } from "@/services/tauriClient";
+import { safeInvoke } from "@/services/tauri";
 import { LargeFileItem, LensFolderResponse } from "@/types";
 
 export const LARGE_FILES_QUERY_KEY = ["large-files"] as const;
@@ -47,12 +47,13 @@ export function useFolderLensQuery(
   });
 }
 
-export function useFullDiskAccessQuery() {
+export function useFullDiskAccessQuery(enabled: boolean = true) {
   return useQuery({
     queryKey: FULL_DISK_ACCESS_KEY,
     queryFn: async () => {
       return await safeInvoke<boolean>("check_full_disk_access");
     },
+    enabled,
     staleTime: 1000 * 30,
   });
 }

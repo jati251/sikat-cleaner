@@ -27,7 +27,8 @@ import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { TopProgressBar } from "@/components/ui/TopProgressBar";
 import { OperationProgressModal } from "@/components/ui/OperationProgressModal";
 import { formatBytes, formatTimestamp } from "@/utils/formatters";
-import { revealInFinder } from "@/services/tauriClient";
+import { revealInFileManager } from "@/services/tauri";
+import { usePlatform } from "@/context/PlatformContext";
 import {
   FileStack,
   RefreshCw,
@@ -58,16 +59,6 @@ const AGE_OPTIONS: { days: AgeFilterDays; label: string }[] = [
   { days: 365, label: "> 1y" },
 ];
 
-const FILE_TYPE_TABS: TabOption[] = [
-  { id: "all", label: "All Types" },
-  { id: "video", label: "Video" },
-  { id: "disk_image", label: "DMG / ISO" },
-  { id: "archive", label: "Archives" },
-  { id: "document", label: "Documents" },
-  { id: "code", label: "Code / DB" },
-  { id: "audio", label: "Audio" },
-];
-
 function getAgeDays(unixSecs: number, nowSecs: number): number {
   if (!unixSecs || unixSecs <= 0) return 0;
   return Math.max(0, Math.floor((nowSecs - unixSecs) / 86400));
@@ -81,9 +72,23 @@ function formatAgeLabel(days: number): string {
 }
 
 export const LargeFilesView: React.FC = () => {
+  const { platform, isMac, revealLabel } = usePlatform();
   const queryClient = useQueryClient();
   const cleanMutation = useCleanMutation();
   const setLastReclaimed = useAppStore((s) => s.setLastReclaimed);
+
+  const fileTypeTabs = React.useMemo<TabOption[]>(
+    () => [
+      { id: "all", label: "All Types" },
+      { id: "video", label: "Video" },
+      { id: "disk_image", label: isMac ? "DMG / ISO" : "ISO / IMG" },
+      { id: "archive", label: "Archives" },
+      { id: "document", label: "Documents" },
+      { id: "code", label: "Code / DB" },
+      { id: "audio", label: "Audio" },
+    ],
+    [isMac]
+  );
 
   const [activeTab, setActiveTab] =
     React.useState<StorageManagerTab>("large-old");
@@ -194,7 +199,7 @@ export const LargeFilesView: React.FC = () => {
       if (res.reclaimed_bytes > 0) {
         setLastReclaimed(res.reclaimed_bytes);
         toast.success(
-          useTrash ? "Moved to Trash" : "Files Deleted",
+          useTrash ? `Moved to ${platform.trash_name}` : "Files Deleted",
           `Reclaimed ${formatBytes(res.reclaimed_bytes)} (${res.deleted_count} file(s)).`
         );
       }
@@ -244,10 +249,14 @@ export const LargeFilesView: React.FC = () => {
 
       <OperationProgressModal
         isOpen={cleanMutation.isPending}
-        title={useTrash ? "Moving Files to Trash" : "Permanently Deleting Files"}
+        title={
+          useTrash
+            ? `Moving Files to ${platform.trash_name}`
+            : "Permanently Deleting Files"
+        }
         stage={
           useTrash
-            ? "Safely moving selected files to macOS Trash…"
+            ? `Safely moving selected files to ${platform.os_label} ${platform.trash_name}…`
             : "Permanently removing selected files…"
         }
         indeterminate={true}
@@ -259,7 +268,7 @@ export const LargeFilesView: React.FC = () => {
         iconColor="text-[#ff9f0a]"
         iconBg="bg-[#ff9f0a]/12 border-[#ff9f0a]/20"
         title="Large & Old Files · Storage Manager"
-        description="Hunt down oversized or untouched files, sweep forgotten .dmg/.pkg installers, and see top heavy folders."
+        description={`Hunt down oversized or untouched files, sweep forgotten ${platform.installer_label} installers, and see top heavy folders.`}
         actions={
           activeTab === "large-old" ? (
             <div className="flex items-center gap-2">
@@ -279,7 +288,7 @@ export const LargeFilesView: React.FC = () => {
                 onClick={() => setConfirmOpen(true)}
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                {useTrash ? "Move to Trash" : "Delete"} (
+                {useTrash ? `Move to ${platform.trash_name}` : "Delete"} (
                 {formatBytes(totalSelectedBytes)})
               </Button>
             </div>
@@ -346,7 +355,7 @@ export const LargeFilesView: React.FC = () => {
                   onChange={(e) => setUseTrash(e.target.checked)}
                   className="accent-[#30d158] cursor-pointer"
                 />
-                Move to Trash (Safe)
+                Move to {platform.trash_name} (Safe)
               </label>
             </div>
 
@@ -360,7 +369,7 @@ export const LargeFilesView: React.FC = () => {
               >
                 <input
                   type="text"
-                  placeholder="Enter folder path, e.g. ~/CODE or /Volumes/External"
+                  placeholder={`Enter folder path, e.g. ${platform.workspace_placeholder}`}
                   value={customPathInput}
                   onChange={(e) => setCustomPathInput(e.target.value)}
                   className="flex-1 h-7 bg-black/25 border border-white/[0.1] rounded-[7px] px-2.5 text-[12px] font-mono text-white/90 placeholder-white/30 focus:outline-none focus:border-[#0a84ff]"
@@ -460,7 +469,7 @@ export const LargeFilesView: React.FC = () => {
 
           <div className="flex items-center justify-between gap-2 flex-shrink-0 flex-wrap">
             <CategoryTabs
-              tabs={FILE_TYPE_TABS}
+              tabs={fileTypeTabs}
               activeTab={fileTypeFilter}
               onChange={setFileTypeFilter}
             />
@@ -546,8 +555,8 @@ export const LargeFilesView: React.FC = () => {
                         </span>
                         <button
                           type="button"
-                          title="Reveal in Finder"
-                          onClick={() => revealInFinder(file.path)}
+                          title={revealLabel}
+                          onClick={() => revealInFileManager(file.path)}
                           className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 hover:bg-white/[0.08] hover:text-white/90 transition-colors cursor-pointer"
                         >
                           <FolderOpen className="h-3.5 w-3.5" />
@@ -570,7 +579,7 @@ export const LargeFilesView: React.FC = () => {
           onClose={() => setConfirmOpen(false)}
           title={
             useTrash
-              ? `Move ${selectedCount} File(s) to Trash`
+              ? `Move ${selectedCount} File(s) to ${platform.trash_name}`
               : `Permanently Delete ${selectedCount} File(s)`
           }
         >
@@ -579,7 +588,7 @@ export const LargeFilesView: React.FC = () => {
               <AlertTriangle className="h-4 w-4 text-[#ff9f0a] flex-shrink-0 mt-0.5" />
               <span>
                 {useTrash
-                  ? `Selected files (${formatBytes(totalSelectedBytes)}) will be moved safely to your macOS Trash so you can restore them if needed.`
+                  ? `Selected files (${formatBytes(totalSelectedBytes)}) will be moved safely to your ${platform.os_label} ${platform.trash_name} so you can restore them if needed.`
                   : `Selected files (${formatBytes(totalSelectedBytes)}) will be permanently deleted and cannot be recovered.`}
               </span>
             </div>
@@ -599,7 +608,7 @@ export const LargeFilesView: React.FC = () => {
                 isLoading={cleanMutation.isPending}
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                {useTrash ? "Move to Trash" : "Delete Permanently"}
+                {useTrash ? `Move to ${platform.trash_name}` : "Delete Permanently"}
               </Button>
             </div>
           </div>

@@ -16,7 +16,8 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { formatBytes, formatTimestamp } from "@/utils/formatters";
-import { revealInFinder } from "@/services/tauriClient";
+import { revealInFileManager } from "@/services/tauri";
+import { usePlatform } from "@/context/PlatformContext";
 import {
   Disc,
   Archive,
@@ -26,9 +27,21 @@ import {
   CheckSquare,
 } from "lucide-react";
 
-const INSTALLER_EXTS = new Set(["dmg", "pkg", "mpkg", "iso", "xip", "img"]);
+const FALLBACK_INSTALLER_EXTS = [
+  "dmg",
+  "pkg",
+  "mpkg",
+  "exe",
+  "msi",
+  "msix",
+  "appx",
+  "iso",
+  "xip",
+  "img",
+];
 
 export const InstallersSweeperPanel: React.FC = () => {
+  const { platform, revealLabel } = usePlatform();
   const queryClient = useQueryClient();
   const {
     data: items = [],
@@ -41,6 +54,17 @@ export const InstallersSweeperPanel: React.FC = () => {
 
   const [useTrash, setUseTrash] = React.useState(true);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+
+  const installerExts = React.useMemo(
+    () =>
+      new Set(
+        (platform.installer_extensions.length > 0
+          ? platform.installer_extensions
+          : FALLBACK_INSTALLER_EXTS
+        ).map((e) => e.toLowerCase())
+      ),
+    [platform.installer_extensions]
+  );
 
   const {
     selectedSet,
@@ -57,8 +81,8 @@ export const InstallersSweeperPanel: React.FC = () => {
   });
 
   const installerItems = React.useMemo(
-    () => items.filter((i) => INSTALLER_EXTS.has(i.extension.toLowerCase())),
-    [items]
+    () => items.filter((i) => installerExts.has(i.extension.toLowerCase())),
+    [items, installerExts]
   );
 
   const selectOnlyInstallers = () => {
@@ -94,7 +118,7 @@ export const InstallersSweeperPanel: React.FC = () => {
     return (
       <LoadingState
         title="Sweeping Installers & Archives"
-        label="Scanning ~/Downloads, ~/Desktop & ~/Documents for .dmg, .pkg, .iso, .zip & .tar files (≥5 MB)…"
+        label={`Scanning Downloads, Desktop & Documents for ${platform.installer_label}, .iso, .zip & .tar files (≥5 MB)…`}
       />
     );
   }
@@ -118,7 +142,7 @@ export const InstallersSweeperPanel: React.FC = () => {
               {items.length} Installer & Archive File(s) · {formatBytes(totalBytes)}
             </h4>
             <p className="text-[11.5px] text-white/45">
-              Forgotten .dmg, .pkg, .iso, .zip & .tar files in Downloads, Desktop & Documents (≥5 MB).
+              Forgotten {platform.installer_label}, .iso, .zip & .tar files in Downloads, Desktop & Documents (≥5 MB).
             </p>
           </div>
         </div>
@@ -131,7 +155,7 @@ export const InstallersSweeperPanel: React.FC = () => {
               onChange={(e) => setUseTrash(e.target.checked)}
               className="accent-[#30d158] cursor-pointer"
             />
-            Move to Trash (Safe)
+            Move to {platform.trash_name} (Safe)
           </label>
 
           {installerItems.length > 0 && (
@@ -141,7 +165,7 @@ export const InstallersSweeperPanel: React.FC = () => {
               onClick={selectOnlyInstallers}
             >
               <CheckSquare className="h-3.5 w-3.5" />
-              Select .dmg/.pkg ({installerItems.length})
+              Select {platform.installer_label} ({installerItems.length})
             </Button>
           )}
 
@@ -162,7 +186,7 @@ export const InstallersSweeperPanel: React.FC = () => {
             onClick={handleCleanSelected}
           >
             <Trash2 className="h-3.5 w-3.5" />
-            {useTrash ? "Trash" : "Delete"} ({formatBytes(totalSelectedBytes)})
+            {useTrash ? platform.trash_name : "Delete"} ({formatBytes(totalSelectedBytes)})
           </Button>
         </div>
       </div>
@@ -170,7 +194,7 @@ export const InstallersSweeperPanel: React.FC = () => {
       {items.length === 0 ? (
         <EmptyState
           title="No Forgotten Installers Found"
-          description="Your Downloads, Desktop, and Documents folders have no .dmg, .pkg, or large archive files."
+          description={`Your Downloads, Desktop, and Documents folders have no ${platform.installer_label} or large archive files.`}
         />
       ) : (
         <div className="mac-group divide-y divide-white/[0.06]">
@@ -189,7 +213,7 @@ export const InstallersSweeperPanel: React.FC = () => {
           </div>
 
           {items.map((item) => {
-            const isInstaller = INSTALLER_EXTS.has(item.extension.toLowerCase());
+            const isInstaller = installerExts.has(item.extension.toLowerCase());
             return (
               <div
                 key={item.id}
@@ -238,8 +262,8 @@ export const InstallersSweeperPanel: React.FC = () => {
                   </span>
                   <button
                     type="button"
-                    title="Reveal in Finder"
-                    onClick={() => revealInFinder(item.path)}
+                    title={revealLabel}
+                    onClick={() => revealInFileManager(item.path)}
                     className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 hover:bg-white/[0.08] hover:text-white/90 transition-colors cursor-pointer"
                   >
                     <FolderOpen className="h-3.5 w-3.5" />

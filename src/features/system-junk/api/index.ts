@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { safeInvoke } from "@/services/tauriClient";
+import { safeInvoke } from "@/services/tauri";
 import { ScanSummary } from "@/types";
 
 export const SYSTEM_JUNK_QUERY_KEY = ["system-junk"] as const;

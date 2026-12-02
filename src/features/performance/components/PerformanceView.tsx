@@ -3,15 +3,17 @@ import {
   useSystemMonitorQuery,
   useMemoryStatsQuery,
   useDiskStatsQuery,
-  useBottleneckAuditQuery,
   usePurgeMemoryMutation,
   useFlushDnsMutation,
-  useRebuildQuickLookMutation,
+  useRebuildPreviewCacheMutation,
   useClearFontCachesMutation,
-  useRestartFinderMutation,
+  useRestartFileManagerMutation,
   useTerminateProcessMutation,
 } from "../api";
+import { useBottleneckAuditQuery } from "@/features/optimize-repair/api";
 import { useAppStore } from "@/stores/useAppStore";
+import { usePlatform } from "@/context/PlatformContext";
+import { findPrimaryDisk } from "@/utils/path";
 import { toast } from "@/stores/useToastStore";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { Button } from "@/components/ui/Button";
@@ -93,6 +95,7 @@ const Sparkline: React.FC<SparklineProps> = ({ values, stroke, fill }) => {
 };
 
 export const PerformanceView: React.FC = () => {
+  const { platform, isMac, isWindows } = usePlatform();
   const {
     data: monitor,
     error: monitorError,
@@ -104,9 +107,9 @@ export const PerformanceView: React.FC = () => {
   const { data: auditPreview } = useBottleneckAuditQuery(true);
   const purgeMutation = usePurgeMemoryMutation();
   const flushDnsMutation = useFlushDnsMutation();
-  const quickLookMutation = useRebuildQuickLookMutation();
+  const previewCacheMutation = useRebuildPreviewCacheMutation();
   const fontCacheMutation = useClearFontCachesMutation();
-  const restartFinderMutation = useRestartFinderMutation();
+  const restartFileManagerMutation = useRestartFileManagerMutation();
   const terminateMutation = useTerminateProcessMutation();
 
   const [consumerView, setConsumerView] = React.useState<"apps" | "processes">("apps");
@@ -139,10 +142,15 @@ export const PerformanceView: React.FC = () => {
     try {
       await purgeMutation.mutateAsync();
       markTaskDone("purge");
-      toast.success("Memory Buffers Purged", "Inactive disk caches released.");
+      toast.success(
+        isWindows ? "Working Sets Trimmed" : "Memory Buffers Purged",
+        isWindows
+          ? "Inactive process working sets released."
+          : "Inactive disk caches released."
+      );
     } catch (e) {
       setStatusBanner({ text: String(e), variant: "warn" });
-      toast.warning("Purge Skipped", String(e));
+      toast.warning("Memory Optimization Skipped", String(e));
     }
   };
 
@@ -151,22 +159,32 @@ export const PerformanceView: React.FC = () => {
     try {
       await flushDnsMutation.mutateAsync();
       markTaskDone("dns");
-      toast.success("DNS Cache Flushed", "mDNSResponder cache cleared.");
+      toast.success(
+        "DNS Cache Flushed",
+        isWindows
+          ? "Windows DNS Resolver cache cleared."
+          : "mDNSResponder cache cleared."
+      );
     } catch (e) {
       setStatusBanner({ text: `DNS flush failed: ${String(e)}`, variant: "danger" });
       toast.error("DNS Flush Failed", String(e));
     }
   };
 
-  const handleRebuildQuickLook = async () => {
+  const handleRebuildPreviewCache = async () => {
     setStatusBanner(null);
     try {
-      await quickLookMutation.mutateAsync();
-      markTaskDone("quicklook");
-      toast.success("QuickLook Cache Rebuilt");
+      await previewCacheMutation.mutateAsync();
+      markTaskDone("preview");
+      toast.success(
+        isWindows ? "Thumbnail & Icon Cache Rebuilt" : "QuickLook Cache Rebuilt"
+      );
     } catch (e) {
-      setStatusBanner({ text: `QuickLook rebuild failed: ${String(e)}`, variant: "danger" });
-      toast.error("QuickLook Rebuild Failed", String(e));
+      setStatusBanner({
+        text: `Preview cache rebuild failed: ${String(e)}`,
+        variant: "danger",
+      });
+      toast.error("Preview Cache Rebuild Failed", String(e));
     }
   };
 
@@ -175,22 +193,25 @@ export const PerformanceView: React.FC = () => {
     try {
       await fontCacheMutation.mutateAsync();
       markTaskDone("fonts");
-      toast.success("User Font Caches Cleared");
+      toast.success("Font Caches Cleared");
     } catch (e) {
       setStatusBanner({ text: `Font cache clear failed: ${String(e)}`, variant: "danger" });
       toast.error("Font Cache Clear Failed", String(e));
     }
   };
 
-  const handleRestartFinder = async () => {
+  const handleRestartFileManager = async () => {
     setStatusBanner(null);
     try {
-      await restartFinderMutation.mutateAsync();
-      markTaskDone("finder");
-      toast.success("Finder Relaunched");
+      await restartFileManagerMutation.mutateAsync();
+      markTaskDone("file-manager");
+      toast.success(`${platform.file_manager_name} Relaunched`);
     } catch (e) {
-      setStatusBanner({ text: `Restart Finder failed: ${String(e)}`, variant: "danger" });
-      toast.error("Restart Finder Failed", String(e));
+      setStatusBanner({
+        text: `Restart ${platform.file_manager_name} failed: ${String(e)}`,
+        variant: "danger",
+      });
+      toast.error(`Restart ${platform.file_manager_name} Failed`, String(e));
     }
   };
 
@@ -199,7 +220,10 @@ export const PerformanceView: React.FC = () => {
     try {
       await terminateMutation.mutateAsync(pid);
       markTaskDone(`proc-${pid}`);
-      toast.success(`Quit ${name}`, `Sent SIGTERM to PID ${pid}.`);
+      toast.success(
+        `Quit ${name}`,
+        isWindows ? `Terminated PID ${pid}.` : `Sent SIGTERM to PID ${pid}.`
+      );
     } catch (e) {
       setStatusBanner({
         text: `Could not quit ${name}: ${String(e)}`,
@@ -212,8 +236,7 @@ export const PerformanceView: React.FC = () => {
   const memStats = monitor?.memory ?? fallbackMemStats;
   const memPercent = memStats?.percentage_used ?? 0;
   const cpuPercent = memStats?.cpu_usage ?? 0;
-  const primaryDisk =
-    diskStats.find((d) => d.mount_point === "/") ?? diskStats[0];
+  const primaryDisk = findPrimaryDisk(diskStats);
 
   React.useEffect(() => {
     if (!memStats) return;
@@ -257,16 +280,24 @@ export const PerformanceView: React.FC = () => {
     <div className="h-full flex flex-col px-5 py-4 space-y-4 overflow-y-auto mac-scroll relative">
       <OperationProgressModal
         isOpen={purgeMutation.isPending}
-        title="Purging Inactive Memory"
-        stage="Requesting kernel memory release and reclaiming inactive buffers…"
+        title={isWindows ? "Trimming Working Sets" : "Purging Inactive Memory"}
+        stage={
+          isWindows
+            ? "Requesting Windows kernel to trim idle process working sets…"
+            : "Requesting kernel memory release and reclaiming inactive buffers…"
+        }
         indeterminate={true}
-        subdetail={`Up to ${formatBytes(memStats?.inactive_bytes ?? 0)} inactive cache`}
+        subdetail={`Up to ${formatBytes(memStats?.inactive_bytes ?? 0)} standby cache`}
       />
 
       <OperationProgressModal
         isOpen={flushDnsMutation.isPending}
         title="Flushing DNS Resolver"
-        stage="Calling dscacheutil and signaling mDNSResponder…"
+        stage={
+          isWindows
+            ? "Running ipconfig /flushdns to clear DNS resolver cache…"
+            : "Calling dscacheutil and signaling mDNSResponder…"
+        }
         indeterminate={true}
       />
 
@@ -321,7 +352,7 @@ export const PerformanceView: React.FC = () => {
           <div className="min-w-0">
             <span className="text-[10.5px] text-white/40 block">Machine & OS</span>
             <span className="text-[12px] text-white/90 font-medium truncate block">
-              {monitor?.os_version ?? "macOS"}
+              {monitor?.os_version ?? platform.os_label}
             </span>
           </div>
         </div>
@@ -369,7 +400,7 @@ export const PerformanceView: React.FC = () => {
               <div className="min-w-0">
                 <h3 className="text-[13px] font-semibold text-white/92">CPU Load</h3>
                 <p className="text-[11px] text-white/45 truncate">
-                  {monitor?.cpu_brand ?? "Apple Silicon"} ({monitor?.cpu_cores ?? 0} cores)
+                  {monitor?.cpu_brand ?? (isMac ? "Apple Silicon" : "System CPU")} ({monitor?.cpu_cores ?? 0} cores)
                 </p>
               </div>
             </div>
@@ -523,7 +554,7 @@ export const PerformanceView: React.FC = () => {
 
         <div className="mac-group divide-y divide-white/[0.05] overflow-hidden">
           <div className="grid grid-cols-[1fr_70px_75px_85px_72px] px-3.5 py-1.5 text-[10.5px] text-white/40 bg-white/[0.02]">
-            <span>{consumerView === "apps" ? "Application Bundle" : "Process"}</span>
+            <span>{consumerView === "apps" ? "Application" : "Process"}</span>
             <span className="text-right">{consumerView === "apps" ? "Procs" : "PID"}</span>
             <span className="text-right">CPU</span>
             <span className="text-right">Memory</span>
@@ -705,7 +736,7 @@ export const PerformanceView: React.FC = () => {
       {/* Maintenance Tasks Grouped List */}
       <div className="space-y-2 pb-4">
         <h3 className="text-[11.5px] font-semibold text-white/55 px-1">
-          macOS Maintenance Tasks
+          {platform.os_label} Maintenance Tasks
         </h3>
 
         <div className="mac-group divide-y divide-white/[0.06]">
@@ -717,7 +748,9 @@ export const PerformanceView: React.FC = () => {
               <div className="min-w-0">
                 <h4 className="text-[13px] font-medium text-white/92">Flush DNS Cache</h4>
                 <p className="text-[12px] text-white/50 truncate">
-                  Clear local DNS resolver cache and restart mDNSResponder.
+                  {isWindows
+                    ? "Run ipconfig /flushdns to clear stale Windows DNS resolver entries."
+                    : "Clear local DNS resolver cache and restart mDNSResponder."}
                 </p>
               </div>
             </div>
@@ -744,9 +777,13 @@ export const PerformanceView: React.FC = () => {
                 <Zap className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <h4 className="text-[13px] font-medium text-white/92">Release Disk Buffers</h4>
+                <h4 className="text-[13px] font-medium text-white/92">
+                  {isWindows ? "Trim Memory Working Sets" : "Release Disk Buffers"}
+                </h4>
                 <p className="text-[12px] text-white/50 truncate">
-                  Request kernel to reclaim inactive disk page caches.
+                  {isWindows
+                    ? "Ask Windows to trim idle process working sets to reclaim free RAM."
+                    : "Request kernel to reclaim inactive disk page caches."}
                 </p>
               </div>
             </div>
@@ -759,8 +796,10 @@ export const PerformanceView: React.FC = () => {
               {completedTask === "purge" ? (
                 <>
                   <CheckCircle2 className="h-3.5 w-3.5 text-[#30d158]" />
-                  Purged
+                  {isWindows ? "Trimmed" : "Purged"}
                 </>
+              ) : isWindows ? (
+                "Trim"
               ) : (
                 "Purge"
               )}
@@ -774,20 +813,24 @@ export const PerformanceView: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <h4 className="text-[13px] font-medium text-white/92">
-                  Rebuild QuickLook Cache
+                  {isWindows
+                    ? "Rebuild Thumbnail & Icon Cache"
+                    : "Rebuild QuickLook Cache"}
                 </h4>
                 <p className="text-[12px] text-white/50 truncate">
-                  Reset Finder preview thumbnails to fix broken or blank file previews.
+                  {isWindows
+                    ? "Clear Explorer thumbnail & icon databases to fix blank or corrupted previews."
+                    : "Reset Finder preview thumbnails to fix broken or blank file previews."}
                 </p>
               </div>
             </div>
             <Button
               variant="secondary"
               size="sm"
-              onClick={handleRebuildQuickLook}
-              isLoading={quickLookMutation.isPending}
+              onClick={handleRebuildPreviewCache}
+              isLoading={previewCacheMutation.isPending}
             >
-              {completedTask === "quicklook" ? (
+              {completedTask === "preview" ? (
                 <>
                   <CheckCircle2 className="h-3.5 w-3.5 text-[#30d158]" />
                   Rebuilt
@@ -805,10 +848,12 @@ export const PerformanceView: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <h4 className="text-[13px] font-medium text-white/92">
-                  Clear User Font Caches
+                  Clear Font Caches
                 </h4>
                 <p className="text-[12px] text-white/50 truncate">
-                  Reset macOS ATS user font database to fix garbled font rendering.
+                  {isWindows
+                    ? "Restart Windows FontCache service and clear stale font cache files."
+                    : "Reset macOS ATS user font database to fix garbled font rendering."}
                 </p>
               </div>
             </div>
@@ -835,19 +880,21 @@ export const PerformanceView: React.FC = () => {
                 <RefreshCw className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <h4 className="text-[13px] font-medium text-white/92">Relaunch Finder</h4>
+                <h4 className="text-[13px] font-medium text-white/92">
+                  Relaunch {platform.file_manager_name}
+                </h4>
                 <p className="text-[12px] text-white/50 truncate">
-                  Safely restart macOS Finder to refresh windows and recalculate disk space.
+                  Safely restart {platform.os_label} {platform.file_manager_name} to refresh windows and recalculate disk space.
                 </p>
               </div>
             </div>
             <Button
               variant="secondary"
               size="sm"
-              onClick={handleRestartFinder}
-              isLoading={restartFinderMutation.isPending}
+              onClick={handleRestartFileManager}
+              isLoading={restartFileManagerMutation.isPending}
             >
-              {completedTask === "finder" ? (
+              {completedTask === "file-manager" ? (
                 <>
                   <CheckCircle2 className="h-3.5 w-3.5 text-[#30d158]" />
                   Restarted

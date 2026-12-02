@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { safeInvoke } from "@/services/tauriClient";
+import { safeInvoke } from "@/services/tauri";
 import { ScanSummary, CleanResult } from "@/types";
 
 export const SMART_SCAN_QUERY_KEY = ["smart-scan"] as const;

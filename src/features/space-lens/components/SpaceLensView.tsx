@@ -14,7 +14,8 @@ import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { formatBytes } from "@/utils/formatters";
-import { openFullDiskAccessSettings } from "@/services/tauriClient";
+import { openFullDiskAccessSettings } from "@/services/tauri";
+import { usePlatform } from "@/context/PlatformContext";
 import { LensNode } from "@/types";
 import { SpaceLensBubbleMap } from "./SpaceLensBubbleMap";
 import { SpaceLensBreadcrumbs } from "./SpaceLensBreadcrumbs";
@@ -32,6 +33,7 @@ import {
 } from "lucide-react";
 
 export const SpaceLensView: React.FC = () => {
+  const { platform } = usePlatform();
   const [viewMode, setViewMode] = React.useState<"bubble" | "list">("bubble");
   const currentPath = useAppStore((state) => state.spaceLensTargetPath);
   const setCurrentPath = useAppStore((state) => state.setSpaceLensTargetPath);
@@ -47,7 +49,7 @@ export const SpaceLensView: React.FC = () => {
   const [minSizeMb, setMinSizeMb] = React.useState<number>(50);
 
   const { data: hasFullDiskAccess = true, refetch: refetchFda } =
-    useFullDiskAccessQuery();
+    useFullDiskAccessQuery(platform.capabilities.full_disk_access);
   const cleanMutation = useCleanMutation();
   const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
 
@@ -183,7 +185,7 @@ export const SpaceLensView: React.FC = () => {
         iconColor="text-[#30d158]"
         iconBg="bg-[#30d158]/12 border-[#30d158]/20"
         title="Space Lens"
-        description="Inspect folder weights visually or hunt down oversized files across your Mac."
+        description={`Inspect folder weights visually or hunt down oversized files across your ${platform.device_noun}.`}
         actions={
           <div className="flex items-center gap-2">
             {/* macOS Segmented Mode Switcher */}
@@ -245,32 +247,34 @@ export const SpaceLensView: React.FC = () => {
       {viewMode === "bubble" && (
         <div className="flex-1 flex flex-col min-h-0 min-w-0 space-y-3">
           <SpaceLensBreadcrumbs
-            currentPath={folderData?.current_path || "/"}
+            currentPath={folderData?.current_path || platform.root_path}
             parentPath={folderData?.parent_path}
             onNavigate={handleNavigate}
             onNavigateUp={handleNavigateUp}
             isLoading={isFolderLoading}
           />
 
-          {!hasFullDiskAccess && !isPermissionDenied && (
-            <div className="flex items-center justify-between px-3.5 py-2 rounded-[9px] border border-[#0a84ff]/25 bg-[#0a84ff]/10 text-[#8ec8ff] flex-shrink-0 text-[12px]">
-              <div className="flex items-center gap-2 min-w-0">
-                <AlertTriangle className="h-4 w-4 text-[#0a84ff] flex-shrink-0" />
-                <span className="truncate">
-                  Full Disk Access is recommended so macOS allows inspecting
-                  protected system folders.
-                </span>
+          {platform.capabilities.full_disk_access &&
+            !hasFullDiskAccess &&
+            !isPermissionDenied && (
+              <div className="flex items-center justify-between px-3.5 py-2 rounded-[9px] border border-[#0a84ff]/25 bg-[#0a84ff]/10 text-[#8ec8ff] flex-shrink-0 text-[12px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertTriangle className="h-4 w-4 text-[#0a84ff] flex-shrink-0" />
+                  <span className="truncate">
+                    Full Disk Access is recommended so macOS allows inspecting
+                    protected system folders.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={openFullDiskAccessSettings}
+                  className="text-white hover:text-[#64b5ff] font-medium ml-3 inline-flex items-center gap-1 cursor-pointer flex-shrink-0"
+                >
+                  <span>Open {platform.settings_app_name}</span>
+                  <ExternalLink className="h-3 w-3" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={openFullDiskAccessSettings}
-                className="text-white hover:text-[#64b5ff] font-medium ml-3 inline-flex items-center gap-1 cursor-pointer flex-shrink-0"
-              >
-                <span>Open Settings</span>
-                <ExternalLink className="h-3 w-3" />
-              </button>
-            </div>
-          )}
+            )}
 
           <div className="flex-1 flex items-stretch gap-3.5 min-h-0 min-w-0 overflow-hidden">
             <div className="flex-1 min-w-0 h-full min-h-0 relative">
@@ -326,7 +330,7 @@ export const SpaceLensView: React.FC = () => {
                 <SpaceLensBubbleMap
                   nodes={folderData?.children || []}
                   totalBytes={folderData?.total_bytes || 0}
-                  currentPath={folderData?.current_path || "/"}
+                  currentPath={folderData?.current_path || platform.root_path}
                   selectedNodeId={selectedNode?.id || null}
                   onSelectNode={(node) => setSelectedNode(node)}
                   onDiveIn={handleDiveIn}
@@ -338,8 +342,8 @@ export const SpaceLensView: React.FC = () => {
               selectedNode={selectedNode}
               totalBytes={folderData?.total_bytes || 0}
               itemCount={folderData?.children?.length || 0}
-              currentName={folderData?.current_name || "Root"}
-              currentPath={folderData?.current_path || "/"}
+              currentName={folderData?.current_name || platform.root_label}
+              currentPath={folderData?.current_path || platform.root_path}
               skippedCount={folderData?.skipped_count || 0}
               diskTotalBytes={folderData?.disk_total_bytes ?? undefined}
               diskUsedBytes={folderData?.disk_used_bytes ?? undefined}

@@ -3,6 +3,7 @@ import confetti from "canvas-confetti";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { formatBytesParts } from "@/utils/formatters";
+import { usePlatform } from "@/context/PlatformContext";
 import { CheckCircle2 } from "lucide-react";
 
 interface CleanSuccessModalProps {
@@ -16,6 +17,7 @@ export const CleanSuccessModal: React.FC<CleanSuccessModalProps> = ({
   onClose,
   reclaimedBytes,
 }) => {
+  const { platform } = usePlatform();
   const parts = formatBytesParts(reclaimedBytes);
 
   React.useEffect(() => {
@@ -56,7 +58,7 @@ export const CleanSuccessModal: React.FC<CleanSuccessModalProps> = ({
 
         <p className="text-[12.5px] text-white/55 max-w-xs mt-2 mb-5 leading-relaxed">
           Selected caches, build artifacts, and temporary logs have been safely
-          cleared from your Mac.
+          cleared from your {platform.device_noun}.
         </p>
 
         <Button

@@ -2,6 +2,7 @@ import React from "react";
 import { useSystemJunkQuery } from "../api";
 import { useCleanMutation } from "@/features/smart-scan/api";
 import { useAppStore } from "@/stores/useAppStore";
+import { usePlatform } from "@/context/PlatformContext";
 import { useItemSelection } from "@/hooks/useItemSelection";
 import { ViewHeader } from "@/components/ui/ViewHeader";
 import { CategoryTabs } from "@/components/ui/CategoryTabs";
@@ -16,6 +17,7 @@ import { HardDrive, RefreshCw, Trash2 } from "lucide-react";
 import { CleanItem } from "@/types";
 
 export const SystemJunkView: React.FC = () => {
+  const { platform, isWindows } = usePlatform();
   const {
     data: summary,
     isLoading,
@@ -107,7 +109,7 @@ export const SystemJunkView: React.FC = () => {
         iconColor="text-[#5ac8fa]"
         iconBg="bg-[#5ac8fa]/12 border-[#5ac8fa]/20"
         title="System Junk"
-        description="Remove redundant user caches, diagnostic logs, and items in Trash."
+        description={`Remove redundant user caches, diagnostic logs, and items in ${platform.trash_name}.`}
         actions={
           <>
             <Button
@@ -154,14 +156,28 @@ export const SystemJunkView: React.FC = () => {
         {isLoading || isRefetching ? (
           <LoadingState
             title="Scanning System Junk"
-            label="Inspecting ~/Library/Caches and system logs…"
-            stages={[
-              "Reading ~/Library/Caches directory…",
-              "Analyzing browser and WebKit cache stores…",
-              "Scanning diagnostic logs and crash reports…",
-              "Calculating size of items in macOS Trash…",
-              "Finalizing junk inventory…",
-            ]}
+            label={
+              isWindows
+                ? "Inspecting %TEMP%, Windows Update caches, shaders, and logs…"
+                : "Inspecting ~/Library/Caches and system logs…"
+            }
+            stages={
+              isWindows
+                ? [
+                    "Reading %LOCALAPPDATA%\\Temp and C:\\Windows\\Temp…",
+                    "Analyzing Chrome, Edge, Brave & Firefox caches…",
+                    "Checking DirectX & GPU shader caches…",
+                    "Scanning Windows Update & Error Reporting caches…",
+                    "Calculating size of items in Recycle Bin…",
+                  ]
+                : [
+                    "Reading ~/Library/Caches directory…",
+                    "Analyzing browser and WebKit cache stores…",
+                    "Scanning diagnostic logs and crash reports…",
+                    "Calculating size of items in macOS Trash…",
+                    "Finalizing junk inventory…",
+                  ]
+            }
           />
         ) : (
           <CleanItemList

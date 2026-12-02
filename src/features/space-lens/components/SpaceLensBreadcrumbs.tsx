@@ -10,6 +10,8 @@ import {
   Package,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { usePlatform } from "@/context/PlatformContext";
+import { splitPathSegments } from "@/utils/path";
 
 interface SpaceLensBreadcrumbsProps {
   currentPath: string;
@@ -26,30 +28,28 @@ export const SpaceLensBreadcrumbs: React.FC<SpaceLensBreadcrumbsProps> = ({
   onNavigateUp,
   isLoading,
 }) => {
-  const segments = React.useMemo(() => {
-    if (!currentPath) return [];
-    const parts = currentPath.split("/").filter(Boolean);
-    const result: { name: string; path: string }[] = [];
+  const { platform } = usePlatform();
 
-    let accum = "";
-    result.push({ name: "Macintosh HD", path: "/" });
+  const segments = React.useMemo(
+    () => splitPathSegments(currentPath, platform.root_label),
+    [currentPath, platform.root_label]
+  );
 
-    for (const part of parts) {
-      accum += `/${part}`;
-      result.push({ name: part, path: accum });
-    }
-
-    return result;
-  }, [currentPath]);
-
-  const shortcuts = [
-    { label: "Home", path: "~", icon: Home },
-    { label: "Downloads", path: "~/Downloads", icon: Download },
-    { label: "Documents", path: "~/Documents", icon: FileText },
-    { label: "Desktop", path: "~/Desktop", icon: Monitor },
-    { label: "Movies", path: "~/Movies", icon: Film },
-    { label: "Apps", path: "/Applications", icon: Package },
-  ];
+  const shortcuts = React.useMemo(
+    () => [
+      { label: "Home", path: "~", icon: Home },
+      { label: "Downloads", path: "~/Downloads", icon: Download },
+      { label: "Documents", path: "~/Documents", icon: FileText },
+      { label: "Desktop", path: "~/Desktop", icon: Monitor },
+      {
+        label: platform.media_dir_label,
+        path: platform.media_dir_path,
+        icon: Film,
+      },
+      { label: "Apps", path: platform.apps_dir_path, icon: Package },
+    ],
+    [platform.apps_dir_path, platform.media_dir_label, platform.media_dir_path]
+  );
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 mac-card flex-shrink-0">

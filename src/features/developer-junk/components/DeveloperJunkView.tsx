@@ -24,6 +24,8 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { Button } from "@/components/ui/Button";
 import { buildCategoryTabs, formatBytes } from "@/utils/formatters";
+import { shortenHomePath } from "@/utils/path";
+import { usePlatform } from "@/context/PlatformContext";
 import { Terminal, RefreshCw, Trash2, FolderSearch, Search } from "lucide-react";
 import { CleanItem } from "@/types";
 
@@ -44,6 +46,7 @@ const ARTIFACT_OPTIONS = [
 
 export const DeveloperJunkView: React.FC = () => {
   const queryClient = useQueryClient();
+  const { platform, isMac } = usePlatform();
   const [sectionTab, setSectionTab] = React.useState<
     "caches" | "runtimes" | "shell"
   >("caches");
@@ -64,15 +67,11 @@ export const DeveloperJunkView: React.FC = () => {
   const [selectedWorkspace, setSelectedWorkspace] = React.useState<string | null>(
     null
   );
-  const [selectedArtifacts, setSelectedArtifacts] = React.useState<string[]>([
-    "node_modules",
-    "target",
-    ".next",
-    "build",
-    "dist",
-    ".venv",
-    "Pods",
-  ]);
+  const [selectedArtifacts, setSelectedArtifacts] = React.useState<string[]>(() =>
+    isMac
+      ? ["node_modules", "target", ".next", "build", "dist", ".venv", "Pods"]
+      : ["node_modules", "target", ".next", "build", "dist", ".venv"]
+  );
   const [statusMessage, setStatusMessage] = React.useState<{
     text: string;
     variant: "danger" | "warn";
@@ -223,7 +222,7 @@ export const DeveloperJunkView: React.FC = () => {
         iconColor="text-[#bf5af2]"
         iconBg="bg-[#bf5af2]/12 border-[#bf5af2]/20"
         title="Developer Artifacts & Runtimes"
-        description="Auto-scans project builds (node_modules, target, build, .next), AI/MCP caches, runtimes, and ~/.zshrc."
+        description={`Auto-scans project builds (node_modules, target, build, .next), AI/MCP caches, runtimes, and ${platform.shell_profile_label}.`}
         actions={
           sectionTab === "caches" ? (
             <>
@@ -308,7 +307,7 @@ export const DeveloperJunkView: React.FC = () => {
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/35 pointer-events-none" />
                   <input
                     type="text"
-                    placeholder={activeWorkspace ?? "~/CODE or ~/Projects"}
+                    placeholder={activeWorkspace ?? platform.workspace_placeholder}
                     value={customDirInput}
                     onChange={(e) => setCustomDirInput(e.target.value)}
                     className="w-full h-7 bg-black/25 border border-white/[0.1] rounded-[7px] pl-8 pr-2.5 text-[12px] font-mono text-white/90 placeholder-white/30 focus:outline-none focus:border-[#0a84ff]"
@@ -332,7 +331,7 @@ export const DeveloperJunkView: React.FC = () => {
                 <span className="text-[11px] text-white/40 mr-0.5">Workspaces:</span>
                 {detectedWorkspaces.map((ws) => {
                   const isCurrent = activeWorkspace === ws;
-                  const shortLabel = ws.replace(/^\/Users\/[^/]+/, "~");
+                  const shortLabel = shortenHomePath(ws, platform.home_dir);
                   return (
                     <button
                       key={ws}
@@ -404,10 +403,12 @@ export const DeveloperJunkView: React.FC = () => {
                 title="Scanning Developer Environments & Project Builds"
                 label="Inspecting workspace build folders (node_modules, target, build, .next) and package caches…"
                 stages={[
-                  "Auto-detecting code workspaces (~/CODE, ~/Projects)…",
+                  `Auto-detecting code workspaces (${platform.workspace_placeholder})…`,
                   "Scanning node_modules, Rust target, .next, build & dist outputs…",
                   "Scanning AI & MCP tool caches (Codex, Codeium, Sonar, DevTools MCP)…",
-                  "Checking NPM, Yarn, Pnpm, Bun & Cargo registries…",
+                  isMac
+                    ? "Checking Xcode, Homebrew, NPM, Yarn, Pnpm, Bun & Cargo registries…"
+                    : "Checking NuGet, Winget, Scoop, NPM, Yarn, Pnpm, Bun & Cargo caches…",
                   "Calculating recoverable developer storage…",
                 ]}
               />

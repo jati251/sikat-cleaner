@@ -14,7 +14,8 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { formatBytes, formatTimestamp } from "@/utils/formatters";
-import { revealInFinder } from "@/services/tauriClient";
+import { revealInFileManager } from "@/services/tauri";
+import { usePlatform } from "@/context/PlatformContext";
 import { DuplicateFile } from "@/types";
 import {
   Copy,
@@ -29,6 +30,7 @@ import {
 const MIN_SIZE_OPTIONS = [1, 10, 50, 100];
 
 export const DuplicatesView: React.FC = () => {
+  const { platform, revealLabel } = usePlatform();
   const [targetDirInput, setTargetDirInput] = React.useState("");
   const [activeTargetDir, setActiveTargetDir] = React.useState<string | undefined>(undefined);
   const [minSizeMb, setMinSizeMb] = React.useState<number>(1);
@@ -182,7 +184,7 @@ export const DuplicatesView: React.FC = () => {
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/35 pointer-events-none" />
             <input
               type="text"
-              placeholder="Default: Downloads, Docs, Desktop, Pictures (or ~/Folder)"
+              placeholder={`Default: Downloads, Docs, Desktop, Pictures (or ${platform.workspace_placeholder})`}
               value={targetDirInput}
               onChange={(e) => setTargetDirInput(e.target.value)}
               className="w-full h-7 bg-black/25 border border-white/[0.1] rounded-[7px] pl-8 pr-2.5 text-[12px] font-mono text-white/90 placeholder-white/30 focus:outline-none focus:border-[#0a84ff]"
@@ -294,10 +296,10 @@ export const DuplicatesView: React.FC = () => {
                         </span>
                         <button
                           type="button"
-                          title="Reveal in Finder"
+                          title={revealLabel}
                           onClick={(e) => {
                             e.stopPropagation();
-                            revealInFinder(file.path);
+                            revealInFileManager(file.path);
                           }}
                           className="p-1 rounded-[6px] text-white/40 hover:text-white/90 hover:bg-white/[0.08] cursor-pointer"
                         >

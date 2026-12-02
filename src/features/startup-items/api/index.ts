@@ -1,14 +1,16 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { safeInvoke } from "@/services/tauriClient";
+import { safeInvoke } from "@/services/tauri";
 import {
   StartupItem,
-  BrewServiceItem,
+  BackgroundServiceItem,
   BackgroundExtensionItem,
 } from "@/types";
 
 export const STARTUP_ITEMS_QUERY_KEY = ["startup-items"] as const;
-export const BREW_SERVICES_QUERY_KEY = ["brew-services"] as const;
-export const BACKGROUND_EXTENSIONS_QUERY_KEY = ["background-extensions"] as const;
+export const BACKGROUND_SERVICES_QUERY_KEY = ["background-services"] as const;
+export const BACKGROUND_EXTENSIONS_QUERY_KEY = [
+  "background-extensions",
+] as const;
 
 export function useStartupItemsQuery() {
   return useQuery({
@@ -46,25 +48,30 @@ export function useRemoveStartupItemMutation() {
   });
 }
 
-export function useBrewServicesQuery(enabled: boolean = true) {
+export function useBackgroundServicesQuery(enabled: boolean = true) {
   return useQuery({
-    queryKey: BREW_SERVICES_QUERY_KEY,
+    queryKey: BACKGROUND_SERVICES_QUERY_KEY,
     queryFn: async () => {
-      return await safeInvoke<BrewServiceItem[]>("scan_brew_services");
+      return await safeInvoke<BackgroundServiceItem[]>(
+        "scan_background_services"
+      );
     },
     enabled,
     staleTime: 1000 * 60 * 2,
   });
 }
 
-export function useToggleBrewServiceMutation() {
+export function useToggleBackgroundServiceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ name, start }: { name: string; start: boolean }) => {
-      return await safeInvoke<string>("toggle_brew_service", { name, start });
+      return await safeInvoke<string>("toggle_background_service", {
+        name,
+        start,
+      });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: BREW_SERVICES_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: BACKGROUND_SERVICES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: STARTUP_ITEMS_QUERY_KEY });
     },
   });

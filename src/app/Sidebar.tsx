@@ -1,143 +1,24 @@
 import React from "react";
-import { startWindowDragging } from "@/services/tauriClient";
+import { startWindowDragging } from "@/services/tauri";
 import { APP_VERSION } from "@/config/app";
 import { useAppStore } from "@/stores/useAppStore";
+import { usePlatform } from "@/context/PlatformContext";
 import {
   useMemoryStatsQuery,
   useDiskStatsQuery,
 } from "@/features/performance/api";
-import { NavSection } from "@/types";
+import { NAV_GROUPS } from "./navigation";
 import { formatBytes } from "@/utils/formatters";
-import {
-  Sparkles,
-  HardDrive,
-  Terminal,
-  Copy,
-  Shield,
-  PieChart,
-  FileStack,
-  Package,
-  Rocket,
-  Activity,
-  Wrench,
-  ArrowUpCircle,
-} from "lucide-react";
-
-interface NavItem {
-  id: NavSection;
-  label: string;
-  icon: React.ElementType;
-  iconColor: string;
-  iconBg: string;
-}
-
-const NAV_GROUPS: { groupName: string; items: NavItem[] }[] = [
-  {
-    groupName: "Overview",
-    items: [
-      {
-        id: "smart-scan",
-        label: "Smart Care",
-        icon: Sparkles,
-        iconColor: "text-sky-300",
-        iconBg: "bg-sky-400/15 border-sky-300/25",
-      },
-    ],
-  },
-  {
-    groupName: "Cleanup",
-    items: [
-      {
-        id: "system-junk",
-        label: "System Junk",
-        icon: HardDrive,
-        iconColor: "text-cyan-300",
-        iconBg: "bg-cyan-400/15 border-cyan-300/25",
-      },
-      {
-        id: "developer-junk",
-        label: "Dev Artifacts",
-        icon: Terminal,
-        iconColor: "text-violet-300",
-        iconBg: "bg-violet-400/15 border-violet-300/25",
-      },
-      {
-        id: "duplicates",
-        label: "Duplicates",
-        icon: Copy,
-        iconColor: "text-amber-300",
-        iconBg: "bg-amber-400/15 border-amber-300/25",
-      },
-      {
-        id: "privacy",
-        label: "Privacy",
-        icon: Shield,
-        iconColor: "text-emerald-300",
-        iconBg: "bg-emerald-400/15 border-emerald-300/25",
-      },
-      {
-        id: "space-lens",
-        label: "Space Lens",
-        icon: PieChart,
-        iconColor: "text-teal-300",
-        iconBg: "bg-teal-400/15 border-teal-300/25",
-      },
-      {
-        id: "large-files",
-        label: "Large & Old Files",
-        icon: FileStack,
-        iconColor: "text-amber-300",
-        iconBg: "bg-amber-400/15 border-amber-300/25",
-      },
-    ],
-  },
-  {
-    groupName: "Applications",
-    items: [
-      {
-        id: "app-manager",
-        label: "Uninstaller",
-        icon: Package,
-        iconColor: "text-orange-300",
-        iconBg: "bg-orange-400/15 border-orange-300/25",
-      },
-      {
-        id: "startup-items",
-        label: "Startup Items",
-        icon: Rocket,
-        iconColor: "text-sky-300",
-        iconBg: "bg-sky-400/15 border-sky-300/25",
-      },
-    ],
-  },
-  {
-    groupName: "System",
-    items: [
-      {
-        id: "optimize-repair",
-        label: "Optimize & Repair",
-        icon: Wrench,
-        iconColor: "text-sky-300",
-        iconBg: "bg-sky-400/15 border-sky-300/25",
-      },
-      {
-        id: "performance",
-        label: "System Monitor",
-        icon: Activity,
-        iconColor: "text-emerald-300",
-        iconBg: "bg-emerald-400/15 border-emerald-300/25",
-      },
-    ],
-  },
-];
+import { findPrimaryDisk } from "@/utils/path";
+import { ArrowUpCircle } from "lucide-react";
 
 export const Sidebar: React.FC = () => {
+  const { platform } = usePlatform();
   const { currentSection, setSection, setShowUpdaterModal } = useAppStore();
   const { data: memStats } = useMemoryStatsQuery();
   const { data: diskStats = [] } = useDiskStatsQuery();
 
-  const primaryDisk =
-    diskStats.find((d) => d.mount_point === "/") ?? diskStats[0];
+  const primaryDisk = findPrimaryDisk(diskStats);
   const memUsedPercent = memStats?.percentage_used ?? 0;
   const diskFree = primaryDisk
     ? formatBytes(primaryDisk.available_bytes)
@@ -149,18 +30,21 @@ export const Sidebar: React.FC = () => {
 
   const isDiskLow = diskUsedPercent > 85;
   const isMemHigh = memUsedPercent > 85;
+  const hasOverlayTitlebar = platform.capabilities.window_overlay_titlebar;
 
   return (
     <aside className="w-[232px] h-full bg-[#090d16] border-r border-sky-200/[0.08] flex flex-col justify-between select-none flex-shrink-0 relative">
-      {/* Dedicated macOS Traffic Lights Safe Zone + Brand Identity */}
+      {/* Brand Identity — auto-adjusts top safe zone for macOS overlay traffic lights vs native Windows titlebar */}
       <div
-        className="pt-11 pb-3.5 px-4 cursor-default flex-shrink-0"
-        data-tauri-drag-region
-        onMouseDown={startWindowDragging}
+        className={`${
+          hasOverlayTitlebar ? "pt-11" : "pt-4"
+        } pb-3.5 px-4 cursor-default flex-shrink-0`}
+        data-tauri-drag-region={hasOverlayTitlebar ? true : undefined}
+        onMouseDown={hasOverlayTitlebar ? startWindowDragging : undefined}
       >
         <div
           className="flex items-center gap-2.5 pointer-events-none"
-          data-tauri-drag-region
+          data-tauri-drag-region={hasOverlayTitlebar ? true : undefined}
         >
           <div className="h-8 w-8 rounded-[8px] border border-sky-200/[0.18] shadow-[0_2px_12px_rgba(14,165,233,0.28)] flex-shrink-0 overflow-hidden">
             <img
@@ -174,13 +58,13 @@ export const Sidebar: React.FC = () => {
               Sikat Cleaner
             </div>
             <div className="text-[11px] text-slate-400/80 leading-tight mt-0.5">
-              v{APP_VERSION} · macOS
+              v{APP_VERSION} · {platform.os_label}
             </div>
           </div>
         </div>
       </div>
 
-      {/* macOS Source List Navigation */}
+      {/* Source List Navigation */}
       <div className="px-2.5 flex-1 min-h-0 overflow-hidden">
         <nav className="space-y-4 overflow-y-auto h-full py-1 mac-scroll">
           {NAV_GROUPS.map((group) => (
@@ -229,7 +113,6 @@ export const Sidebar: React.FC = () => {
       {/* Bottom Compact System Health & Updates */}
       <div className="p-3 flex-shrink-0">
         <div className="rounded-[11px] bg-sky-200/[0.035] border border-sky-200/[0.08] p-3 space-y-2.5 shadow-[inset_0_1px_0_rgba(186,230,253,0.06)]">
-          {/* Memory Mini Gauge */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[11px] tabular-nums">
               <span className="text-slate-400 font-medium">Memory</span>
@@ -261,7 +144,6 @@ export const Sidebar: React.FC = () => {
             </div>
           </div>
 
-          {/* Storage Mini Gauge */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[11px] tabular-nums">
               <span className="text-slate-400 font-medium">Storage</span>
@@ -285,7 +167,6 @@ export const Sidebar: React.FC = () => {
             </div>
           </div>
 
-          {/* Check for Updates */}
           <button
             type="button"
             onClick={() => setShowUpdaterModal(true)}

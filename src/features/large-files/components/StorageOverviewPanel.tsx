@@ -7,7 +7,8 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { formatBytes } from "@/utils/formatters";
-import { revealInFinder } from "@/services/tauriClient";
+import { revealInFileManager } from "@/services/tauri";
+import { usePlatform } from "@/context/PlatformContext";
 import {
   HardDrive,
   FolderOpen,
@@ -83,6 +84,7 @@ const CATEGORY_META: Record<
 };
 
 export const StorageOverviewPanel: React.FC = () => {
+  const { platform, isWindows, revealLabel } = usePlatform();
   const openSpaceLensAt = useAppStore((s) => s.openSpaceLensAt);
   const {
     data: overview,
@@ -91,11 +93,19 @@ export const StorageOverviewPanel: React.FC = () => {
     refetch,
   } = useStorageOverviewQuery(true);
 
+  const getCategoryMeta = (cat: string) => {
+    const base = CATEGORY_META[cat] ?? CATEGORY_META.other;
+    if (cat === "library" && isWindows) {
+      return { ...base, label: "AppData" };
+    }
+    return base;
+  };
+
   if (isLoading) {
     return (
       <LoadingState
         title="Mapping Top Storage Consumers"
-        label="Calculating real folder sizes across /Applications and ~ (including hidden dev folders)…"
+        label={`Calculating real folder sizes across ${platform.apps_dir_path} and your Home directory (including hidden dev folders)…`}
       />
     );
   }
@@ -138,7 +148,7 @@ export const StorageOverviewPanel: React.FC = () => {
                 </Badge>
               </div>
               <p className="text-[12px] text-white/50">
-                Heaviest top-level folders across /Applications and your Home directory (including dotfolders).
+                Heaviest top-level folders across {platform.apps_dir_path} and your Home directory (including dotfolders).
               </p>
             </div>
           </div>
@@ -160,7 +170,7 @@ export const StorageOverviewPanel: React.FC = () => {
             .sort((a, b) => b[1] - a[1])
             .map(([cat, bytes]) => {
               const widthPct = Math.max(1.5, (bytes / totalCategorized) * 100);
-              const meta = CATEGORY_META[cat] ?? CATEGORY_META.other;
+              const meta = getCategoryMeta(cat);
               return (
                 <div
                   key={cat}
@@ -176,7 +186,7 @@ export const StorageOverviewPanel: React.FC = () => {
           {Object.entries(categoryTotals)
             .sort((a, b) => b[1] - a[1])
             .map(([cat, bytes]) => {
-              const meta = CATEGORY_META[cat] ?? CATEGORY_META.other;
+              const meta = getCategoryMeta(cat);
               return (
                 <span key={cat} className="inline-flex items-center gap-1.5">
                   <span className={`h-2 w-2 rounded-full ${meta.barClass}`} />
@@ -198,7 +208,7 @@ export const StorageOverviewPanel: React.FC = () => {
 
         <div className="mac-group divide-y divide-white/[0.06]">
           {overview.buckets.map((bucket) => {
-            const meta = CATEGORY_META[bucket.category] ?? CATEGORY_META.other;
+            const meta = getCategoryMeta(bucket.category);
             const Icon = meta.icon;
             const relPct = Math.min(100, (bucket.size_bytes / maxBucketBytes) * 100);
 
@@ -239,8 +249,8 @@ export const StorageOverviewPanel: React.FC = () => {
                     </Button>
                     <button
                       type="button"
-                      title="Reveal in Finder"
-                      onClick={() => revealInFinder(bucket.path)}
+                      title={revealLabel}
+                      onClick={() => revealInFileManager(bucket.path)}
                       className="h-7 w-7 rounded-[6px] flex items-center justify-center text-white/40 hover:bg-white/[0.08] hover:text-white/90 transition-colors cursor-pointer"
                     >
                       <FolderOpen className="h-3.5 w-3.5" />

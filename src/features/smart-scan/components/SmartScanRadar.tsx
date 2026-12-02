@@ -2,11 +2,13 @@ import React from "react";
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { useAppStore } from "@/stores/useAppStore";
+import { usePlatform } from "@/context/PlatformContext";
 import {
   useDiskStatsQuery,
   useMemoryStatsQuery,
 } from "@/features/performance/api";
 import { formatBytes } from "@/utils/formatters";
+import { findPrimaryDisk } from "@/utils/path";
 import {
   CheckCircle2,
   Loader2,
@@ -32,14 +34,6 @@ interface SmartScanRadarProps {
   isCleaning: boolean;
 }
 
-const SCAN_STAGES = [
-  "Inspecting ~/Library/Caches and WebKit stores…",
-  "Searching Xcode DerivedData and iOS DeviceSupport…",
-  "Scanning Node Modules, Cargo and package registries…",
-  "Analyzing macOS system logs and crash reports…",
-  "Calculating recoverable space on Macintosh HD…",
-];
-
 export const SmartScanRadar: React.FC<SmartScanRadarProps> = ({
   isScanning,
   onStartScan,
@@ -50,13 +44,33 @@ export const SmartScanRadar: React.FC<SmartScanRadarProps> = ({
   formattedSize,
   isCleaning,
 }) => {
+  const { platform, isWindows } = usePlatform();
   const [stageIdx, setStageIdx] = React.useState(0);
   const setSection = useAppStore((s) => s.setSection);
   const { data: diskStats = [] } = useDiskStatsQuery();
   const { data: memStats } = useMemoryStatsQuery();
 
-  const primaryDisk =
-    diskStats.find((d) => d.mount_point === "/") ?? diskStats[0];
+  const scanStages = React.useMemo(
+    () =>
+      isWindows
+        ? [
+            "Inspecting %TEMP%, browser caches, and shader stores…",
+            "Scanning npm, pnpm, Cargo, NuGet, and IDE caches…",
+            "Checking Windows Update & Error Reporting temp folders…",
+            "Analyzing Windows crash dumps and Recycle Bin…",
+            `Calculating recoverable space on ${platform.root_label}…`,
+          ]
+        : [
+            "Inspecting ~/Library/Caches and WebKit stores…",
+            "Searching Xcode DerivedData and iOS DeviceSupport…",
+            "Scanning Node Modules, Cargo and package registries…",
+            "Analyzing macOS system logs and crash reports…",
+            `Calculating recoverable space on ${platform.root_label}…`,
+          ],
+    [isWindows, platform.root_label]
+  );
+
+  const primaryDisk = findPrimaryDisk(diskStats);
   const diskFree = primaryDisk
     ? formatBytes(primaryDisk.available_bytes)
     : "--";
@@ -71,10 +85,10 @@ export const SmartScanRadar: React.FC<SmartScanRadarProps> = ({
   React.useEffect(() => {
     if (!isScanning) return;
     const timer = setInterval(() => {
-      setStageIdx((prev) => (prev + 1) % SCAN_STAGES.length);
+      setStageIdx((prev) => (prev + 1) % scanStages.length);
     }, 1200);
     return () => clearInterval(timer);
-  }, [isScanning]);
+  }, [isScanning, scanStages.length]);
 
   const isIdle = !isScanning && !isCleaning && !scanCompleted;
 
@@ -174,21 +188,23 @@ export const SmartScanRadar: React.FC<SmartScanRadarProps> = ({
       {/* Headline & Description */}
       <h2 className="text-[24px] font-semibold text-white tracking-[-0.025em] mb-1.5 leading-tight">
         {isCleaning
-          ? "Cleaning Your Mac…"
+          ? `Cleaning Your ${platform.device_noun}…`
           : isScanning
           ? "Analyzing System Volumes…"
           : scanCompleted
           ? "Cleanup Ready"
-          : "Keep Your Mac Fast & Clean"}
+          : `Keep Your ${platform.device_noun} Fast & Clean`}
       </h2>
 
       <p className="text-[13px] text-white/50 max-w-[460px] mb-6 leading-relaxed">
         {isCleaning
           ? "Permanently deleting selected caches, build artifacts, and temporary logs."
           : isScanning
-          ? SCAN_STAGES[stageIdx]
+          ? scanStages[stageIdx]
           : scanCompleted
           ? "Review detected items below. Only safe temporary caches and build artifacts are selected."
+          : isWindows
+          ? "One-click scan for hidden app caches, Windows temp files, package manager stores, and crash logs—with zero risk to personal files."
           : "One-click scan for hidden app caches, Xcode DerivedData, package artifacts, and system logs—with zero risk to personal files."}
       </p>
 
@@ -239,17 +255,17 @@ export const SmartScanRadar: React.FC<SmartScanRadarProps> = ({
             className="px-8"
           >
             <Sparkles className="h-4 w-4" />
-            Scan My Mac
+            Scan My {platform.device_noun}
           </Button>
         )}
       </div>
 
-      {/* Live Mac Health & Quick Access Bento Grid (shown on idle home screen) */}
+      {/* Live System Health & Quick Access Bento Grid (shown on idle home screen) */}
       {isIdle && (
         <div className="w-full mt-9 pt-7 border-t border-white/[0.06] space-y-3 text-left">
           <div className="flex items-center justify-between px-0.5">
             <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-white/35">
-              Mac Health &amp; Quick Tools
+              {platform.device_noun} Health &amp; Quick Tools
             </span>
             <span className="text-[11.5px] text-white/40 tabular-nums">
               RAM {memPct.toFixed(0)}% · {diskFree} available of {diskTotal}
@@ -315,7 +331,7 @@ export const SmartScanRadar: React.FC<SmartScanRadarProps> = ({
                   System Junk
                 </div>
                 <div className="text-[11.5px] text-white/45 mt-0.5">
-                  App caches, logs &amp; Trash
+                  App caches, logs &amp; {platform.trash_name}
                 </div>
               </div>
             </button>
@@ -337,7 +353,7 @@ export const SmartScanRadar: React.FC<SmartScanRadarProps> = ({
                   Dev Artifacts
                 </div>
                 <div className="text-[11.5px] text-white/45 mt-0.5">
-                  Xcode, Cargo, npm &amp; IDEs
+                  {isWindows ? "Cargo, npm, NuGet & IDEs" : "Xcode, Cargo, npm & IDEs"}
                 </div>
               </div>
             </button>

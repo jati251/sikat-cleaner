@@ -3,19 +3,26 @@
 <div align="center">
 
 ![macOS](https://img.shields.io/badge/macOS-12.0%2B-black?style=for-the-badge&logo=apple)
+![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge&logo=windows)
 ![Tauri v2](https://img.shields.io/badge/Tauri_v2-Rust-orange?style=for-the-badge&logo=tauri)
 ![React 19](https://img.shields.io/badge/React_19-TypeScript-blue?style=for-the-badge&logo=react)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-Modern-38bdf8?style=for-the-badge&logo=tailwindcss)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-38bdf8?style=for-the-badge&logo=tailwindcss)
 ![License: MIT](https://img.shields.io/badge/License-MIT-emerald?style=for-the-badge)
 
 <p align="center">
-  <strong>The ultra-fast, privacy-first, 100% free macOS cleaner and system optimizer.</strong><br />
-  A modern, open-source alternative to CleanMyMac built with Tauri v2, Rust, and React 19.
+  <strong>Ultra-fast, privacy-first, 100% free native cleaner &amp; optimizer for macOS and Windows.</strong><br />
+  Auto-adjusts to your operating system — built with Tauri v2, Rust, and React 19.
 </p>
 
 <p align="center">
-  <a href="https://releases.cekcok.my.id/cekcok-releases/SikatCleaner.dmg">
-    <img src="https://img.shields.io/badge/Download_DMG-v0.1.0-emerald?style=for-the-badge&logo=apple" alt="Download Sikat Cleaner macOS DMG" />
+  <a href="https://releases.cekcok.my.id/cekcok-releases/SikatCleaner-macos-arm64.dmg">
+    <img src="https://img.shields.io/badge/macOS_Apple_Silicon-.dmg-emerald?style=for-the-badge&logo=apple" alt="Download macOS Apple Silicon DMG" />
+  </a>
+  <a href="https://releases.cekcok.my.id/cekcok-releases/SikatCleaner-macos-x64.dmg">
+    <img src="https://img.shields.io/badge/macOS_Intel-.dmg-slate?style=for-the-badge&logo=apple" alt="Download macOS Intel DMG" />
+  </a>
+  <a href="https://releases.cekcok.my.id/cekcok-releases/SikatCleaner-windows-x64-setup.exe">
+    <img src="https://img.shields.io/badge/Windows_x64-Setup_.exe-0078D4?style=for-the-badge&logo=windows" alt="Download Windows Installer" />
   </a>
   <a href="https://releases.cekcok.my.id/cekcok-releases/sikat-latest.json">
     <img src="https://img.shields.io/badge/Auto_Update-MinIO_Active-cyan?style=for-the-badge" alt="Auto Updater Manifest" />
@@ -26,95 +33,91 @@
 
 ---
 
-## ✨ Features at a Glance
+## ✨ Platform Auto-Adjustment Matrix
 
-### 🔮 1. Smart Care (1-Click Optimization)
-- **All-in-One Analysis**: Scans system caches, developer build artifacts, application logs, and trash in seconds.
-- **CleanMyMac Style Visuals**: Holographic rotating radar scanner with celebration confetti upon reclaiming gigabytes of disk space.
+Sikat Cleaner automatically detects the host OS at compile time (Rust `#[cfg(target_os)]` platform modules) and exposes a `PlatformInfo` capability contract to React so UI wording, shortcuts, paths, tweaks, and repair routines adjust seamlessly:
 
-### 🪐 2. Space Lens (Interactive Bubble Visualizer)
-- **Signature Bubble Map**: Visual circle-packing layout powered by `d3-hierarchy` where circle size is directly proportional to folder/file storage consumption.
-- **Deep Drill-Down ("Dive In")**: Double-click any folder bubble or click **"Dive In"** to inspect its contents. Subdirectory sizes are computed concurrently across all CPU cores using multi-threaded Rust `rayon`.
-- **Breadcrumb Navigation**: Seamlessly navigate back up the folder tree (`Macintosh HD > Users > user > CODE > ...`) with one-click location shortcuts (`Home`, `Downloads`, `Documents`, `Desktop`, `Movies`, `Applications`).
-- **Quick Actions**: Inspect size percentages, reveal items in macOS Finder, or move bloated folders directly to the Trash.
-
-### 🛠️ 3. Developer Junk Cleaner (For Software Engineers)
-- **Xcode Cleanup**: Xcode `DerivedData`, iOS DeviceSupport debug symbols, and Simulator caches.
-- **Package Managers**: Homebrew bottle cache, Rust Cargo crate archives, CocoaPods cache, and NPM/PNPM/Yarn tarball caches.
-- **Mobile Development**: Android SDK & Gradle cache.
-- **Rogue `node_modules` Scanner**: Deep-scans any custom workspace folder (e.g., `~/CODE` or `~/Projects`) to locate and clean neglected `node_modules` folders consuming dozens of gigabytes.
-
-### 📦 4. App Uninstaller & Leftover Cleaner
-- **Full App Deletion**: Scans `/Applications` for installed software.
-- **Deep Leftover Hunter**: Discovers orphaned folders across `~/Library/Application Support`, `~/Library/Caches`, and `~/Library/Preferences` to eliminate lingering state that dragging to Trash leaves behind.
-
-### 🧹 5. System Junk Cleaner
-- Cleans user application caches (`~/Library/Caches`), macOS diagnostic crash dumps (`/Library/Logs/DiagnosticReports`), user logs (`~/Library/Logs`), and trash bins.
-
-### 🚀 6. Startup Items & Launch Agents
-- Inspects and manages background daemons and `LaunchAgents` (`~/Library/LaunchAgents` and `/Library/LaunchDaemons`) to keep macOS boot times lightning fast.
-
-### ⚡️ 7. Performance & RAM Optimizer
-- **Live Telemetry**: Real-time memory pressure and CPU load monitoring.
-- **RAM Purge**: Reclaims inactive disk cache memory via macOS kernel `/usr/sbin/purge`.
-- **DNS Cache Flush**: Flushes local DNS caches and restarts `mDNSResponder` in one click.
+| Feature Area | Universal Core (Both OS) | macOS Engine | Windows Engine |
+|---|---|---|---|
+| **Smart Care & System Junk** | Parallel Rayon scanner, size aggregator, safe deletion guards | `~/Library/Caches`, `/Library/Caches`, Crash/Diagnostic logs, macOS Trash, `.dmg`/`.pkg` | `%TEMP%`, `Windows\Temp`, `SoftwareDistribution`, DeliveryOptimization, DirectX/NVIDIA/AMD shaders, Recycle Bin, `.exe`/`.msi` |
+| **Dev Artifacts & Runtimes** | Workspace auto-detect (`node_modules`, `target`, `.next`, `dist`, `.venv`, `.gradle`), `nvm`/`fnm`/`rustup`/`sdkman`, `~/.cargo`, `~/.npm`, AI/MCP caches | Xcode `DerivedData`, Simulators, Homebrew, CocoaPods, `~/.zshrc` profiler | NuGet, Winget, Scoop, VS Code/Cursor/JetBrains AppData caches, `C:\CODE` workspaces, PowerShell `$PROFILE` profiler |
+| **Space Lens & Large Files** | `d3-hierarchy` bubble map, SHA-256 Duplicates, Large & Old files, Storage Overview | Macintosh HD `/` root, Full Disk Access checker, APFS hardlink dedup, Finder reveal | `C:\` & mounted drives, NTFS reparse-point/junction loop guard, File Explorer `/select,` reveal |
+| **App Uninstaller & Orphans** | App catalog, leftover sizing, 1-click Factory Reset, Orphan scanner | `/Applications` `.app` bundles + `Info.plist`, `~/Library` orphans | Registry Uninstall keys (`HKLM`/`HKCU`), native uninstaller + `%APPDATA%` / `%LOCALAPPDATA%` cleanup |
+| **Startup & Services** | Orphan detection, toggle & delete controls | `LaunchAgents`/`LaunchDaemons`, `brew services`, CoreAudio HAL / Helpers / Network Extensions | Registry `Run` + `StartupApproved`, Startup folders, developer Windows Services, 3rd-party Scheduled Tasks |
+| **Monitor, Optimize & Repair** | Live 2s CPU/RAM/Network telemetry, grouped Heavy Consumers, Bottleneck Doctor, data-driven Repair Center & X-Ray | `/usr/sbin/purge`, `dscacheutil`, QuickLook, `defaults` Lightweight Mode, Rosetta 2 audit, APFS Snapshots, LaunchServices, Spotlight, CoreAudio, Bluetooth | Win32 `EmptyWorkingSet`, `ipconfig /flushdns`, Thumbnail/Icon & FontCache, HKCU Lightweight Mode, WinSxS `DISM`, Windows Update cache, WSearch, Audiosrv, `bthserv` |
+| **Window & Shortcuts** | Midnight Sapphire dark UI | macOS overlay titlebar + native top Menu Bar (`⌘1..0`) | Clean frameless-menu dark window + `Ctrl+1..0`, `Ctrl+R`, `Ctrl+Shift+S` |
 
 ---
 
-## 🛡️ Safety & Privacy First
-
-> [!IMPORTANT]
-> - **100% Offline & Private**: Zero telemetry, zero analytics, zero external network calls. All scanning and cleaning runs strictly on your machine.
-> - **Safe Trash Operations**: Deleted files are sent to the native **macOS Trash** using the Rust `trash` crate — allowing you to easily **Put Back** any item if needed.
-> - **System Protection Guards**: Built-in safeguards strictly prohibit deleting protected system roots (`/System`, `/usr`, `/Library`, `/Applications`, or the root user directory).
-
----
-
-## 🏗️ Architecture & Tech Stack
+## 🏗️ Architecture & Folder Structure
 
 ```mermaid
 graph TD
-    UI["Frontend: React 19 + TypeScript + Tailwind CSS"]
-    Zustand["Client State: Zustand (useAppStore)"]
-    Query["Server State: TanStack Query (React Query)"]
-    D3["Bubble Visualization: d3-hierarchy"]
-    Service["Tauri Client Bridge (tauriClient.ts)"]
-    IPC["Tauri v2 IPC (Binary Serialized)"]
-    Rust["Backend: Rust Engine (tauri-app-lib)"]
+    UI["Frontend: React 19 + TypeScript + Tailwind v4"]
+    PlatformCtx["PlatformContext (usePlatform)"]
+    Query["Server State: TanStack Query v5"]
+    Zustand["Client State: Zustand"]
+    Service["Services: tauri/ + platform/ + updater/"]
+    IPC["Tauri v2 IPC (49 Commands)"]
 
-    subgraph RustModules ["Rust Cleaner Engine"]
-        SysJunk["cleaner::system_junk"]
-        DevJunk["cleaner::dev_junk"]
-        Apps["cleaner::apps"]
-        Lens["cleaner::lens (Rayon Multi-Threading)"]
-        Startup["cleaner::startup"]
-        SysInfo["cleaner::system_info"]
-        DiskUtil["cleaner::disk_util (Safe Trash & Guards)"]
+    subgraph RustBackend ["src-tauri/src (Modular Rust Architecture)"]
+        Commands["commands/ (Thin async IPC handlers)"]
+        Core["core/ (Universal scanners, Rayon, SHA-256, Telemetry)"]
+        Platform["platform/ (Compile-time OS Dispatch)"]
+        Mac["platform/macos/"]
+        Win["platform/windows/"]
+        Models["models/ (Domain DTOs)"]
+        Menu["menu/ (macOS native menu)"]
     end
 
-    UI --> Zustand
+    UI --> PlatformCtx
     UI --> Query
-    UI --> D3
+    UI --> Zustand
+    PlatformCtx --> Service
     Query --> Service
     Service --> IPC
-    IPC --> Rust
-    Rust --> SysJunk
-    Rust --> DevJunk
-    Rust --> Apps
-    Rust --> Lens
-    Rust --> Startup
-    Rust --> SysInfo
-    Rust --> DiskUtil
+    IPC --> Commands
+    Commands --> Core
+    Commands --> Platform
+    Core --> Platform
+    Platform --> Mac
+    Platform --> Win
+    Commands --> Models
 ```
 
-| Layer | Technology |
-|---|---|
-| **App Runtime** | [Tauri v2](https://v2.tauri.app/) (Native macOS window with acrylic blur) |
-| **Backend Core** | [Rust](https://www.rust-lang.org/) with `walkdir`, `rayon` (parallel multi-threading), `sysinfo`, `dirs`, and `trash` |
-| **Frontend Framework** | [React 19](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/) (Strict mode) |
-| **State Management** | [TanStack Query v5](https://tanstack.com/query/latest) & [Zustand](https://github.com/pmndrs/zustand) |
-| **Styling** | [Tailwind CSS v4](https://tailwindcss.com/) with Lucide Icons |
-| **Bubble Packing** | [d3-hierarchy](https://d3js.org/d3-hierarchy) (Circle Packing algorithm) |
+```text
+sikat-cleaner/
+├── .github/workflows/
+│   ├── ci.yml                     # Push/PR verification (Frontend + macOS & Windows cargo test)
+│   └── release.yml                # 2-stage race-free build matrix (macOS arm64/x64 + Windows x64) -> atomic MinIO + GitHub Release
+├── scripts/
+│   ├── deploy-minio.mjs           # Cross-platform local MinIO deployer (supports mc & aws CLI)
+│   ├── deploy-minio.sh            # Thin bash wrapper -> deploy-minio.mjs
+│   └── release/
+│       ├── stage-artifacts.mjs    # Normalizes installers, updater archives & .sig per OS
+│       └── merge-manifest.mjs     # Merges fragments into sikat-latest.json & latest.json
+├── src-tauri/src/
+│   ├── lib.rs                     # Slim Tauri bootstrap & command registry
+│   ├── menu/                      # Native macOS menu bar (omitted on Windows)
+│   ├── models/                    # Domain DTOs (platform, scan, system, storage, apps, optimize)
+│   ├── commands/                  # Thin Tauri IPC handlers (platform, system, cleanup, storage, apps, startup, optimize)
+│   ├── core/                      # Universal OS-agnostic logic (process, fs_utils, smart_scan, dev_junk, duplicates, large_files, lens, system_monitor)
+│   └── platform/
+│       ├── mod.rs                 # #[cfg(target_os)] platform dispatcher
+│       ├── macos/                 # macOS implementations (capabilities, safety, plist, system_info, system_junk, dev_junk, privacy, apps, startup, optimizer, repair)
+│       ├── windows/               # Windows implementations (capabilities, safety, system_info, system_junk, dev_junk, privacy, apps, startup, optimizer, repair)
+│       └── fallback/              # Clean compiling fallback for Linux/other targets
+└── src/
+    ├── app/                       # AppLayout, Sidebar, navigation registry
+    ├── context/                   # PlatformContext (auto-adjusts UI from backend PlatformInfo)
+    ├── components/                # Reusable UI primitives & ToastContainer
+    ├── features/                  # Vertical feature slices (smart-scan, system-junk, developer-junk, duplicates, privacy, space-lens, large-files, app-manager, startup-items, performance, optimize-repair)
+    ├── hooks/                     # useAppUpdate, useItemSelection, useKeyboardShortcuts
+    ├── services/                  # tauri/ (client + dual-OS mocks), platform/, updater/
+    ├── stores/                    # Zustand stores (useAppStore, useToastStore)
+    ├── types/                     # Domain TypeScript types (Single Source of Truth)
+    └── utils/                     # formatters, path (POSIX & Windows path utilities), cn
+```
 
 ---
 
@@ -122,82 +125,45 @@ graph TD
 
 ### Prerequisites
 
-Ensure you have the following installed on your Mac:
-1. **Node.js** (v20 or newer) & **pnpm** (`corepack enable pnpm` or `npm i -g pnpm`)
-2. **Rust & Cargo** (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`)
-3. **Xcode Command Line Tools** (`xcode-select --install`)
+- **Both OS**: Node.js `v22+`, `pnpm`, and Rust stable (`rustup`)
+- **macOS**: Xcode Command Line Tools (`xcode-select --install`)
+- **Windows**: Visual Studio C++ Build Tools (Desktop development with C++) + WebView2 Runtime (pre-installed on Windows 11)
 
-### 1. Clone the Repository
-```bash
-git clone https://github.com/jati251/sikat-cleaner.git
-cd sikat-cleaner
-```
+### Local Development
 
-### 2. Install Dependencies
 ```bash
 pnpm install
-```
 
-### 3. Run in Development Mode
-Launch the native desktop macOS app with hot reload:
-```bash
+# Native desktop app with hot reload (macOS or Windows)
 pnpm tauri dev
-```
 
-Alternatively, to preview the frontend in a web browser (with automatic mock telemetry engine):
-```bash
+# Web preview with automatic dual-OS mock engine
 pnpm dev
-# Open http://localhost:1420
 ```
 
-### 4. Build Production Release (.dmg / .app)
-To compile an optimized, signed macOS application bundle:
+### Production Build & MinIO Deployment
+
 ```bash
+# Build installer + updater bundle for current OS
 pnpm tauri build
+
+# Build & deploy current OS directly to MinIO (preserves other OS entries in sikat-latest.json)
+pnpm deploy:minio
 ```
-The compiled `.dmg` and `.app` bundles will be located in `src-tauri/target/release/bundle/dmg/`.
 
----
+### Automated CI/CD Release (GitHub Actions + MinIO)
 
-## 📂 Project Structure
+Push a semver tag (e.g., `git tag v0.3.0 && git push origin v0.3.0`) or trigger **Actions → Release → Run workflow**:
 
-```text
-sikat-cleaner/
-├── src-tauri/                       # Native Rust Backend
-│   ├── src/
-│   │   ├── cleaner/                 # Core macOS cleaning modules
-│   │   │   ├── apps.rs              # App uninstaller & deep leftover detection
-│   │   │   ├── dev_junk.rs          # Xcode, Gradle, Homebrew, Cargo, npm
-│   │   │   ├── disk_util.rs         # Safety guards & macOS Trash integration
-│   │   │   ├── large_files.rs       # Flat large files scanner
-│   │   │   ├── lens.rs              # Space Lens multi-threaded directory sizing
-│   │   │   ├── startup.rs           # LaunchAgents & daemons manager
-│   │   │   ├── system_info.rs       # RAM stats, /usr/sbin/purge, DNS flush
-│   │   │   └── system_junk.rs       # System caches, logs, crash reports
-│   │   ├── models.rs                # Data structures & contracts
-│   │   └── lib.rs                   # Tauri IPC command registration
-│   ├── Cargo.toml
-│   └── tauri.conf.json              # Overlay acrylic window configuration
-├── src/                             # React 19 Frontend
-│   ├── app/                         # AppLayout & Sidebar
-│   ├── components/ui/               # Button, Badge, Checkbox, Modal, ProgressBar
-│   ├── features/                    # Feature Vertical Slices
-│   │   ├── smart-scan/              # Smart Care Radar, Results, Confetti Celebration
-│   │   ├── system-junk/             # System Junk View & TanStack Query
-│   │   ├── developer-junk/          # Developer Junk & node_modules Scanner
-│   │   ├── space-lens/              # Interactive Bubble Map & Breadcrumbs
-│   │   ├── app-manager/             # App Uninstaller & Leftover Cleaner
-│   │   ├── startup-items/           # Startup Items & Launch Agents
-│   │   └── performance/             # Real-time RAM & SSD Performance Gauges
-│   ├── lib/                         # TanStack Query client
-│   ├── services/                    # Tauri client with mock fallback
-│   ├── stores/                      # Zustand global state (useAppStore)
-│   ├── types/                       # Shared TypeScript definitions
-│   └── utils/                       # formatters, cn
-```
+1. **Stage 1 (`build` matrix)** builds **macOS Apple Silicon (`aarch64-apple-darwin`)**, **macOS Intel (`x86_64-apple-darwin`)**, and **Windows x64 (`x86_64-pc-windows-msvc`)** in parallel, runs native `cargo test`, signs updater packages, and stages normalized artifacts + manifest fragments.
+2. **Stage 2 (`publish`)** runs once on `ubuntu-latest` after all targets succeed, atomically merges all 5 updater entries (`darwin-aarch64`, `darwin-x86_64`, `windows-x86_64`, `windows-x86_64-nsis`, `windows-x86_64-msi`) into `sikat-latest.json` (MinIO) and `latest.json` (GitHub Release), uploads binaries to MinIO S3, publishes `sikat-latest.json` last with `Cache-Control: no-cache, no-store, must-revalidate`, and creates one unified GitHub Release.
+
+Required repository secrets:
+- `TAURI_SIGNING_PRIVATE_KEY` (and optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`)
+- `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`
 
 ---
 
 ## 📄 License
 
-This project is licensed under the [MIT License](LICENSE). Feel free to fork, customize, and contribute!
+Licensed under the [MIT License](LICENSE).

@@ -13,10 +13,12 @@ import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { buildCategoryTabs, formatBytes } from "@/utils/formatters";
+import { usePlatform } from "@/context/PlatformContext";
 import { Shield, RefreshCw, Trash2, AlertTriangle } from "lucide-react";
 import { CleanItem } from "@/types";
 
 export const PrivacyView: React.FC = () => {
+  const { platform, isWindows } = usePlatform();
   const { data: summary, isLoading, refetch, isRefetching } = usePrivacyTracesQuery();
   const cleanMutation = useCleanMutation();
   const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
@@ -104,7 +106,7 @@ export const PrivacyView: React.FC = () => {
         iconColor="text-[#30d158]"
         iconBg="bg-[#30d158]/12 border-[#30d158]/20"
         title="Privacy & Browser Guard"
-        description="Inspect and clear browser history, cookies, visited links, and macOS recent activity traces."
+        description={`Inspect and clear browser history, cookies, visited links, and ${platform.os_label} recent activity traces.`}
         actions={
           <>
             <Button
@@ -133,7 +135,9 @@ export const PrivacyView: React.FC = () => {
       <div className="flex items-center gap-2 px-3 py-2 rounded-[9px] bg-[#ff9f0a]/10 border border-[#ff9f0a]/25 text-[#ffb340] text-[12px] flex-shrink-0">
         <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
         <span>
-          Quit open browsers (Chrome, Safari, Arc, Brave, Firefox) before clearing history or cookies so databases are not locked.
+          {isWindows
+            ? "Quit open browsers (Chrome, Edge, Brave, Firefox) before clearing history or cookies so databases are not locked."
+            : "Quit open browsers (Chrome, Safari, Arc, Brave, Firefox) before clearing history or cookies so databases are not locked."}
         </span>
       </div>
 
@@ -155,13 +159,21 @@ export const PrivacyView: React.FC = () => {
         {isLoading || isRefetching ? (
           <LoadingState
             title="Scanning Privacy Traces"
-            label="Inspecting browser profiles and macOS recent activity lists…"
-            stages={[
-              "Scanning Chrome, Arc, Brave & Edge profiles…",
-              "Checking Safari history & local storage…",
-              "Inspecting Firefox profile databases…",
-              "Checking macOS shared recent file lists…",
-            ]}
+            label={`Inspecting browser profiles and ${platform.os_label} recent activity lists…`}
+            stages={
+              isWindows
+                ? [
+                    "Scanning Chrome, Edge & Brave profiles…",
+                    "Inspecting Firefox profile databases…",
+                    "Checking Windows Recent files & Jump Lists…",
+                  ]
+                : [
+                    "Scanning Chrome, Arc, Brave & Edge profiles…",
+                    "Checking Safari history & local storage…",
+                    "Inspecting Firefox profile databases…",
+                    "Checking macOS shared recent file lists…",
+                  ]
+            }
           />
         ) : (
           <CleanItemList

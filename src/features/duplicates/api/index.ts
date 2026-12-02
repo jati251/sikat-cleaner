@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { safeInvoke } from "@/services/tauriClient";
+import { safeInvoke } from "@/services/tauri";
 import { DuplicateScanSummary } from "@/types";
 
 export const DUPLICATES_QUERY_KEY = ["duplicates"] as const;
