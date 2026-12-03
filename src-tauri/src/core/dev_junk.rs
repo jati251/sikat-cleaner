@@ -758,18 +758,19 @@ pub fn scan_project_node_modules(root_path: &str) -> Vec<CleanItem> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
 
     #[test]
     fn test_scan_project_node_modules_finds_nested_node_modules() {
         let tmp = std::env::temp_dir().join(format!("sikat_test_nm_{}", std::process::id()));
-        let proj_nm = tmp.join("my-app/node_modules/some-pkg");
-        let nested_nm = tmp.join("my-app/node_modules/some-pkg/node_modules");
+        let proj_nm = tmp.join("my-app").join("node_modules").join("some-pkg");
+        let nested_nm = proj_nm.join("node_modules");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&nested_nm).unwrap();
 
-        let mut f = fs::File::create(proj_nm.join("big.bin")).unwrap();
-        f.write_all(&vec![0u8; 1024 * 1024 + 16]).unwrap();
+        // Use fs::write so the file handle is flushed and closed immediately;
+        // on Windows NTFS, directory enumeration (FindFirstFile/FindNextFile)
+        // can report 0 bytes while a write handle is still open.
+        fs::write(proj_nm.join("big.bin"), vec![0u8; 1024 * 1024 + 16]).unwrap();
 
         let results = scan_project_node_modules(&tmp.to_string_lossy());
         assert_eq!(results.len(), 1);
