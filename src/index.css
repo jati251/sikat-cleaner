@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Sikat Cleaner — Midnight Sapphire & Frosted Platinum Cross-Platform Theme */
+/* Sikat Cleaner — Midnight Sapphire & Electric Cyan Theme */
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable", "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
   --font-mono: "SF Mono", "Cascadia Mono", "Cascadia Code", ui-monospace, Menlo, Consolas, monospace;
@@ -11,13 +11,13 @@
   --color-mac-elevated: #1a2438;
   --color-mac-statusbar: #080c14;
 
-  --color-mac-accent: #0ea5e9;
-  --color-mac-accent-hover: #38bdf8;
+  --color-mac-accent: #00c2ff;
+  --color-mac-accent-hover: #38d4ff;
   --color-mac-sapphire: #2563eb;
   --color-mac-green: #34d399;
   --color-mac-amber: #fbbf24;
   --color-mac-red: #f43f5e;
-  --color-mac-cyan: #38bdf8;
+  --color-mac-cyan: #00c2ff;
   --color-mac-purple: #a78bfa;
 }
 
@@ -33,7 +33,7 @@
   --scrollbar-thumb: rgba(148, 184, 232, 0.24);
   --scrollbar-track: transparent;
   color-scheme: dark;
-  accent-color: #0ea5e9;
+  accent-color: #00c2ff;
 }
 
 * {
@@ -174,13 +174,13 @@ body,
 
 /* Selection */
 ::selection {
-  background: rgba(14, 165, 233, 0.36);
+  background: rgba(0, 194, 255, 0.34);
   color: #f8fafc;
 }
 
-/* Focus ring matching sapphire brand accent */
+/* Focus ring matching electric cyan brand accent */
 :where(a, button, input, select, [role="tab"]):focus-visible {
-  outline: 2px solid rgba(56, 189, 248, 0.85);
+  outline: 2px solid rgba(0, 194, 255, 0.85);
   outline-offset: 1px;
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "tauri-app"
-version = "0.3.0"
+version = "0.3.1"
 description = "Cross-platform native system cleaner, storage analyzer, and optimizer for macOS and Windows"
 authors = ["jati251"]
 edition = "2021"
