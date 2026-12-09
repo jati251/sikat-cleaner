@@ -110,10 +110,16 @@ pub fn flush_dns_cache() -> Result<String, String> {
         .map_err(|e| e.to_string())?;
 
     if out.status.success() {
-        let _ = silent_command("killall")
+        let hup_ok = silent_command("killall")
             .args(["-HUP", "mDNSResponder"])
-            .output();
-        Ok("DNS cache flushed and mDNSResponder signaled.".to_string())
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if hup_ok {
+            Ok("DNS cache flushed and mDNSResponder signaled.".to_string())
+        } else {
+            Ok("User DNS cache flushed via dscacheutil (mDNSResponder reload requires admin privileges).".to_string())
+        }
     } else {
         Err(String::from_utf8_lossy(&out.stderr).to_string())
     }
@@ -203,14 +209,9 @@ pub fn open_system_settings_pane(pane: &str) -> Result<(), String> {
         _ => return Err(format!("Unsupported System Settings pane: {}", pane)),
     };
 
-    let out = silent_command("/usr/bin/open")
+    silent_command("/usr/bin/open")
         .arg(url)
-        .output()
+        .spawn()
         .map_err(|e| format!("Failed to open System Settings: {}", e))?;
-
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err("Failed to launch macOS System Settings pane.".to_string())
-    }
+    Ok(())
 }

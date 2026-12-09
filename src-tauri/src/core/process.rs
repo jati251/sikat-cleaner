@@ -9,6 +9,7 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 /// Create a `std::process::Command` that never flashes a console window on Windows.
 pub fn silent_command<S: AsRef<OsStr>>(program: S) -> Command {
+    #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut cmd = Command::new(program);
     #[cfg(target_os = "windows")]
     {

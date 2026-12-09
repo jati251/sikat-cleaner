@@ -1,12 +1,12 @@
-use crate::core::fs_utils::{
-    categorize_extension, expand_path, is_safe_to_delete, is_symlink_or_reparse,
-};
+use crate::core::fs_utils::{categorize_extension, expand_path, is_safe_to_delete};
+#[cfg(target_os = "windows")]
+use crate::core::fs_utils::is_symlink_or_reparse;
 use crate::models::{DuplicateFile, DuplicateGroup, DuplicateScanSummary};
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
@@ -19,12 +19,38 @@ struct FileEntry {
     modified: i64,
 }
 
-fn hash_file_partial(path: &Path) -> Option<[u8; 32]> {
+fn read_up_to(file: &mut File, buf: &mut [u8]) -> std::io::Result<usize> {
+    let mut total = 0;
+    while total < buf.len() {
+        match file.read(&mut buf[total..]) {
+            Ok(0) => break,
+            Ok(n) => total += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(total)
+}
+
+fn hash_file_partial(path: &Path, file_size: u64) -> Option<[u8; 32]> {
     let mut file = File::open(path).ok()?;
     let mut buf = [0u8; PARTIAL_HASH_BYTES];
-    let n = file.read(&mut buf).ok()?;
+    let n = read_up_to(&mut file, &mut buf).ok()?;
     let mut hasher = Sha256::new();
     hasher.update(&buf[..n]);
+
+    // For larger files, also hash the last 4KB to quickly distinguish files with shared headers
+    // (such as MP4, ZIP, PDF, or VM images) before falling back to full SHA-256.
+    if file_size > (PARTIAL_HASH_BYTES as u64) * 2
+        && file
+            .seek(SeekFrom::End(-(PARTIAL_HASH_BYTES as i64)))
+            .is_ok()
+    {
+        if let Ok(tail_n) = read_up_to(&mut file, &mut buf) {
+            hasher.update(&buf[..tail_n]);
+        }
+    }
+
     Some(hasher.finalize().into())
 }
 
@@ -54,7 +80,7 @@ pub fn scan_duplicates(
     target_dir: Option<String>,
     min_size_mb: Option<u64>,
 ) -> Result<DuplicateScanSummary, String> {
-    let min_bytes = min_size_mb.unwrap_or(1).max(1) * 1_000_000;
+    let min_bytes = min_size_mb.unwrap_or(1).max(1).saturating_mul(1_000_000);
 
     let base_paths: Vec<PathBuf> = if let Some(custom) = target_dir.filter(|s| !s.trim().is_empty())
     {
@@ -93,10 +119,13 @@ pub fn scan_duplicates(
                 .into_iter()
                 .filter_entry(|e| {
                     let name = e.file_name().to_string_lossy();
+                    #[cfg(target_os = "windows")]
                     let not_reparse = e
                         .metadata()
                         .map(|m| !is_symlink_or_reparse(&m))
                         .unwrap_or(false);
+                    #[cfg(not(target_os = "windows"))]
+                    let not_reparse = !e.file_type().is_symlink();
                     not_reparse
                         && !name.starts_with('.')
                         && name != "node_modules"
@@ -111,20 +140,17 @@ pub fn scan_duplicates(
                     if let Ok(meta) = entry.metadata() {
                         let size = meta.len();
                         if size >= min_bytes {
-                            let path_str = entry.path().to_string_lossy();
-                            if is_safe_to_delete(&path_str) {
-                                let modified = meta
-                                    .modified()
-                                    .ok()
-                                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                                    .map(|d| d.as_secs() as i64)
-                                    .unwrap_or(0);
-                                local.push(FileEntry {
-                                    path: entry.path().to_path_buf(),
-                                    size,
-                                    modified,
-                                });
-                            }
+                            let modified = meta
+                                .modified()
+                                .ok()
+                                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                                .map(|d| d.as_secs() as i64)
+                                .unwrap_or(0);
+                            local.push(FileEntry {
+                                path: entry.path().to_path_buf(),
+                                size,
+                                modified,
+                            });
                         }
                     }
                 }
@@ -142,13 +168,14 @@ pub fn scan_duplicates(
         .into_values()
         .filter(|group| group.len() >= 2)
         .flatten()
+        .filter(|e| is_safe_to_delete(&e.path.to_string_lossy()))
         .collect();
 
-    // Stage 2: Partial 4KB hash to quickly eliminate distinct files of identical size
+    // Stage 2: Partial 4KB (head + tail) hash to quickly eliminate distinct files of identical size
     let partial_hashed: Vec<((u64, [u8; 32]), FileEntry)> = size_candidates
         .into_par_iter()
         .filter_map(|entry| {
-            let p_hash = hash_file_partial(&entry.path)?;
+            let p_hash = hash_file_partial(&entry.path, entry.size)?;
             Some(((entry.size, p_hash), entry))
         })
         .collect();
@@ -228,7 +255,9 @@ pub fn scan_duplicates(
 
     let total_groups = groups.len();
     let total_duplicate_files = groups.iter().map(|g| g.files.len() - 1).sum();
-    let total_wasted_bytes = groups.iter().map(|g| g.wasted_bytes).sum();
+    let total_wasted_bytes = groups
+        .iter()
+        .fold(0u64, |acc, g| acc.saturating_add(g.wasted_bytes));
 
     Ok(DuplicateScanSummary {
         total_groups,

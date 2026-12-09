@@ -44,42 +44,37 @@ export function useNativeMenuEvents() {
 
     const setup = async () => {
       try {
-        const uNav = await listen<string>("menu:navigate", (event) => {
-          const target = event.payload as NavSection;
-          if (VALID_SECTIONS.has(target)) {
-            setSection(target);
-          }
-        });
+        const registered = await Promise.all([
+          listen<string>("menu:navigate", (event) => {
+            const target = event.payload as NavSection;
+            if (VALID_SECTIONS.has(target)) {
+              setSection(target);
+            }
+          }),
+          listen("menu:check-updates", () => {
+            setShowUpdaterModal(true);
+          }),
+          listen("menu:rescan", () => {
+            void queryClient.invalidateQueries();
+          }),
+          listen("menu:run-smart-scan", () => {
+            void queryClient.refetchQueries({ queryKey: ["smart-scan"] });
+          }),
+          listen("menu:purge-ram", () => {
+            purgeRef.current();
+          }),
+          listen("menu:flush-dns", () => {
+            flushRef.current();
+          }),
+        ]);
+
         if (!active) {
-          uNav();
+          for (const unlisten of registered) {
+            unlisten();
+          }
           return;
         }
-        unlisteners.push(uNav);
-
-        const uUpdates = await listen("menu:check-updates", () => {
-          setShowUpdaterModal(true);
-        });
-        unlisteners.push(uUpdates);
-
-        const uRescan = await listen("menu:rescan", () => {
-          void queryClient.invalidateQueries();
-        });
-        unlisteners.push(uRescan);
-
-        const uSmartScan = await listen("menu:run-smart-scan", () => {
-          void queryClient.refetchQueries({ queryKey: ["smart-scan"] });
-        });
-        unlisteners.push(uSmartScan);
-
-        const uPurge = await listen("menu:purge-ram", () => {
-          purgeRef.current();
-        });
-        unlisteners.push(uPurge);
-
-        const uFlush = await listen("menu:flush-dns", () => {
-          flushRef.current();
-        });
-        unlisteners.push(uFlush);
+        unlisteners.push(...registered);
       } catch {
         // Safely ignore when running in a plain browser outside Tauri
       }

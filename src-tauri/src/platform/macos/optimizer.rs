@@ -405,7 +405,73 @@ fn read_power_assertions() -> Vec<PowerAssertionInfo> {
     results
 }
 
+/// Fast native Mach-O header check: returns `true` iff the binary is x86_64-only
+/// (no arm64 slice), avoiding spawning `/usr/bin/lipo` for every app.
+fn is_x86_64_only_macho(exec_path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut file) = fs::File::open(exec_path) else {
+        return false;
+    };
+    let mut header = [0u8; 256];
+    let Ok(n) = file.read(&mut header) else {
+        return false;
+    };
+    if n < 8 {
+        return false;
+    }
+
+    const MH_MAGIC_64: u32 = 0xfeed_facf;
+    const MH_CIGAM_64: u32 = 0xcffa_edfe;
+    const FAT_MAGIC: u32 = 0xcafe_babe;
+    const FAT_CIGAM: u32 = 0xbeba_feca;
+    const FAT_MAGIC_64: u32 = 0xcafe_babf;
+    const FAT_CIGAM_64: u32 = 0xbfba_feca;
+    const CPU_TYPE_X86_64: u32 = 0x0100_0007;
+    const CPU_TYPE_ARM64: u32 = 0x0100_000c;
+
+    let magic_be = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+    let magic_le = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
+
+    if magic_le == MH_MAGIC_64 {
+        let cputype = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
+        return cputype == CPU_TYPE_X86_64;
+    }
+    if magic_be == MH_MAGIC_64 || magic_le == MH_CIGAM_64 {
+        let cputype = u32::from_be_bytes([header[4], header[5], header[6], header[7]]);
+        return cputype == CPU_TYPE_X86_64;
+    }
+
+    // Fat (Universal) binary — header is always big-endian
+    if magic_be == FAT_MAGIC || magic_le == FAT_CIGAM || magic_be == FAT_MAGIC_64 || magic_le == FAT_CIGAM_64 {
+        let is_fat64 = magic_be == FAT_MAGIC_64 || magic_le == FAT_CIGAM_64;
+        let stride = if is_fat64 { 32 } else { 20 };
+        let nfat = u32::from_be_bytes([header[4], header[5], header[6], header[7]]) as usize;
+        if nfat == 0 || nfat > 8 {
+            return false;
+        }
+        let mut has_x86_64 = false;
+        let mut has_arm64 = false;
+        for i in 0..nfat {
+            let off = 8 + i * stride;
+            if off + 4 > n {
+                break;
+            }
+            let cputype = u32::from_be_bytes([header[off], header[off + 1], header[off + 2], header[off + 3]]);
+            if cputype == CPU_TYPE_X86_64 {
+                has_x86_64 = true;
+            } else if cputype == CPU_TYPE_ARM64 {
+                has_arm64 = true;
+            }
+        }
+        return has_x86_64 && !has_arm64;
+    }
+
+    false
+}
+
 fn scan_rosetta_apps() -> Vec<RosettaAppInfo> {
+    use rayon::prelude::*;
+
     if std::env::consts::ARCH != "aarch64" {
         return Vec::new();
     }
@@ -415,63 +481,75 @@ fn scan_rosetta_apps() -> Vec<RosettaAppInfo> {
         return Vec::new();
     };
 
-    let mut rosetta_apps = Vec::new();
+    let app_paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("app"))
+        .collect();
 
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("app") {
-            continue;
-        }
-        let plist_path = path.join("Contents/Info.plist");
-        let Some(xml) = read_plist_as_xml(&plist_path) else {
-            continue;
-        };
-        let Some(exec_name) = extract_plist_string_from_xml(&xml, "CFBundleExecutable") else {
-            continue;
-        };
-        let exec_path = path.join("Contents/MacOS").join(&exec_name);
-        if !exec_path.exists() {
-            continue;
-        }
+    let mut rosetta_apps: Vec<RosettaAppInfo> = app_paths
+        .into_par_iter()
+        .filter_map(|path| {
+            let plist_path = path.join("Contents/Info.plist");
+            let xml = read_plist_as_xml(&plist_path)?;
+            let exec_name = extract_plist_string_from_xml(&xml, "CFBundleExecutable")?;
+            let exec_path = path.join("Contents/MacOS").join(&exec_name);
+            if !exec_path.exists() || !is_x86_64_only_macho(&exec_path) {
+                return None;
+            }
 
-        let lipo_out = match silent_command("/usr/bin/lipo")
-            .arg("-archs")
-            .arg(&exec_path)
-            .output()
-        {
-            Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
-            _ => continue,
-        };
-
-        if lipo_out == "x86_64" {
             let name = path
                 .file_stem()
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or(exec_name);
             let size_bytes = get_path_size(&path);
-            rosetta_apps.push(RosettaAppInfo {
+            Some(RosettaAppInfo {
                 name,
                 path: path.to_string_lossy().to_string(),
                 size_bytes,
                 arch: "x86_64 (Rosetta 2)".to_string(),
-            });
-        }
-    }
+            })
+        })
+        .collect();
 
     rosetta_apps.sort_by_key(|a| std::cmp::Reverse(a.size_bytes));
     rosetta_apps
 }
 
 pub fn run_bottleneck_audit() -> OptimizationReport {
-    let monitor = get_system_monitor();
-    let disks = get_disk_stats();
-    let tweaks = get_lightweight_tweaks_state(None);
-    let battery = read_battery_health();
-    let power_assertions = read_power_assertions();
-    let rosetta_apps = scan_rosetta_apps();
-    let startup_items = scan_startup_items();
-    let brew_services = scan_background_services();
-    let extensions = scan_background_extensions();
+    let (
+        monitor,
+        disks,
+        tweaks,
+        battery,
+        power_assertions,
+        rosetta_apps,
+        startup_items,
+        brew_services,
+        extensions,
+    ) = std::thread::scope(|s| {
+        let t_monitor = s.spawn(get_system_monitor);
+        let t_disks = s.spawn(get_disk_stats);
+        let t_tweaks = s.spawn(|| get_lightweight_tweaks_state(None));
+        let t_battery = s.spawn(read_battery_health);
+        let t_power = s.spawn(read_power_assertions);
+        let t_rosetta = s.spawn(scan_rosetta_apps);
+        let t_startup = s.spawn(scan_startup_items);
+        let t_services = s.spawn(scan_background_services);
+        let t_ext = s.spawn(scan_background_extensions);
+
+        (
+            t_monitor.join().unwrap_or_else(|_| get_system_monitor()),
+            t_disks.join().unwrap_or_default(),
+            t_tweaks.join().unwrap_or_else(|_| get_lightweight_tweaks_state(None)),
+            t_battery.join().ok().flatten(),
+            t_power.join().unwrap_or_default(),
+            t_rosetta.join().unwrap_or_default(),
+            t_startup.join().unwrap_or_default(),
+            t_services.join().unwrap_or_default(),
+            t_ext.join().unwrap_or_default(),
+        )
+    });
 
     let mut issues: Vec<BottleneckIssue> = Vec::new();
     let mut score: i32 = 100;
@@ -802,8 +880,10 @@ pub fn inspect_zshrc_content(content: &str) -> (Vec<ShellBottleneck>, usize, boo
 pub fn rewrite_zshrc_optimized(content: &str) -> String {
     let mut output_lines: Vec<String> = Vec::new();
     let mut seen_path_exports: HashSet<String> = HashSet::new();
-    let mut inserted_lazy_nvm = content.contains("# sikat-lazy-nvm");
-    let mut inserted_lazy_sdkman = content.contains("# sikat-lazy-sdkman");
+    let already_lazy_nvm = content.contains("# sikat-lazy-nvm");
+    let already_lazy_sdkman = content.contains("# sikat-lazy-sdkman");
+    let mut inserted_lazy_nvm = already_lazy_nvm;
+    let mut inserted_lazy_sdkman = already_lazy_sdkman;
 
     for raw_line in content.lines() {
         let trimmed = raw_line.trim();
@@ -819,7 +899,8 @@ pub fn rewrite_zshrc_optimized(content: &str) -> String {
             continue;
         }
 
-        if !trimmed.starts_with('#')
+        if !already_lazy_nvm
+            && !trimmed.starts_with('#')
             && (trimmed.contains("nvm.sh") || trimmed.contains("NVM_DIR/bash_completion"))
             && (trimmed.contains("source ") || trimmed.contains("\\. ") || trimmed.contains(". "))
         {
@@ -845,7 +926,8 @@ pub fn rewrite_zshrc_optimized(content: &str) -> String {
             continue;
         }
 
-        if !trimmed.starts_with('#')
+        if !already_lazy_sdkman
+            && !trimmed.starts_with('#')
             && trimmed.contains("sdkman-init.sh")
             && (trimmed.contains("source ") || trimmed.contains(". "))
         {

@@ -5,12 +5,18 @@ use crate::platform;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
-use sysinfo::{Disks, Networks, Pid, ProcessesToUpdate, Signal, System};
+use sysinfo::{
+    Disks, Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, Signal, System, UpdateKind,
+};
 
 struct MonitorState {
     sys: System,
     networks: Networks,
     last_net_sample: Instant,
+    cpu_brand: String,
+    cpu_cores: usize,
+    os_version: String,
+    host_name: String,
 }
 
 static MONITOR_INSTANCE: OnceLock<Mutex<MonitorState>> = OnceLock::new();
@@ -21,10 +27,25 @@ fn get_monitor_instance() -> &'static Mutex<MonitorState> {
         sys.refresh_memory();
         sys.refresh_cpu_all();
         let networks = Networks::new_with_refreshed_list();
+        let cpu_brand = sys
+            .cpus()
+            .first()
+            .map(|c| c.brand().trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(platform::system_info::default_cpu_brand);
+        let cpu_cores = sys.cpus().len();
+        let os_version = System::long_os_version()
+            .unwrap_or_else(|| platform::capabilities::get_platform_info().os_label);
+        let host_name = System::host_name()
+            .unwrap_or_else(|| platform::capabilities::get_platform_info().device_noun);
         Mutex::new(MonitorState {
             sys,
             networks,
             last_net_sample: Instant::now(),
+            cpu_brand,
+            cpu_cores,
+            os_version,
+            host_name,
         })
     })
 }
@@ -75,9 +96,14 @@ pub fn get_system_monitor() -> SystemMonitorSnapshot {
 
     state.sys.refresh_memory();
     state.sys.refresh_cpu_all();
-    state
-        .sys
-        .refresh_processes(ProcessesToUpdate::All, true);
+    state.sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing()
+            .with_memory()
+            .with_cpu()
+            .with_exe(UpdateKind::OnlyIfNotSet),
+    );
 
     state.networks.refresh(true);
     let elapsed_secs = state.last_net_sample.elapsed().as_secs_f64().max(0.2);
@@ -96,21 +122,13 @@ pub fn get_system_monitor() -> SystemMonitorSnapshot {
     let swap_total_bytes = state.sys.total_swap();
     let swap_used_bytes = state.sys.used_swap();
 
-    let cpu_brand = state
-        .sys
-        .cpus()
-        .first()
-        .map(|c| c.brand().trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(platform::system_info::default_cpu_brand);
-    let cpu_cores = state.sys.cpus().len();
+    let cpu_brand = state.cpu_brand.clone();
+    let cpu_cores = state.cpu_cores;
 
     let load = System::load_average();
     let uptime_secs = System::uptime();
-    let os_version = System::long_os_version()
-        .unwrap_or_else(|| platform::capabilities::get_platform_info().os_label);
-    let host_name = System::host_name()
-        .unwrap_or_else(|| platform::capabilities::get_platform_info().device_noun);
+    let os_version = state.os_version.clone();
+    let host_name = state.host_name.clone();
 
     let mut procs: Vec<ProcessInfo> = Vec::new();
     let mut app_groups: HashMap<String, AppResourceUsage> = HashMap::new();
@@ -187,9 +205,11 @@ pub fn terminate_process(pid: u32) -> Result<String, String> {
     let mutex = get_monitor_instance();
     let mut state = mutex.lock().unwrap_or_else(|e| e.into_inner());
     let target_pid = Pid::from_u32(pid);
-    state
-        .sys
-        .refresh_processes(ProcessesToUpdate::Some(&[target_pid]), true);
+    state.sys.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[target_pid]),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
 
     let process = state
         .sys

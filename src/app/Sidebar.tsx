@@ -12,9 +12,8 @@ import { formatBytes } from "@/utils/formatters";
 import { findPrimaryDisk } from "@/utils/path";
 import { ArrowUpCircle } from "lucide-react";
 
-export const Sidebar: React.FC = () => {
-  const { platform } = usePlatform();
-  const { currentSection, setSection, setShowUpdaterModal } = useAppStore();
+const SidebarHealthCard: React.FC = React.memo(() => {
+  const setShowUpdaterModal = useAppStore((s) => s.setShowUpdaterModal);
   const { data: memStats } = useMemoryStatsQuery();
   const { data: diskStats = [] } = useDiskStatsQuery();
 
@@ -30,6 +29,85 @@ export const Sidebar: React.FC = () => {
 
   const isDiskLow = diskUsedPercent > 85;
   const isMemHigh = memUsedPercent > 85;
+
+  return (
+    <div className="p-3 flex-shrink-0">
+      <div className="rounded-[11px] bg-sky-200/[0.035] border border-sky-200/[0.08] p-3 space-y-2.5 shadow-[inset_0_1px_0_rgba(186,230,253,0.06)]">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] tabular-nums">
+            <span className="text-slate-400 font-medium">Memory</span>
+            <span
+              className={`font-medium ${
+                isMemHigh
+                  ? "text-rose-400"
+                  : memUsedPercent > 70
+                  ? "text-amber-300"
+                  : "text-sky-300"
+              }`}
+            >
+              {memUsedPercent.toFixed(0)}%
+            </span>
+          </div>
+          <div className="h-[4px] w-full rounded-full bg-slate-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                isMemHigh
+                  ? "bg-rose-500"
+                  : memUsedPercent > 70
+                  ? "bg-amber-400"
+                  : "bg-sky-400"
+              }`}
+              style={{
+                width: `${Math.min(100, Math.max(0, memUsedPercent))}%`,
+              }}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] tabular-nums">
+            <span className="text-slate-400 font-medium">Storage</span>
+            <span
+              className={`font-medium ${
+                isDiskLow ? "text-rose-400" : "text-emerald-400"
+              }`}
+            >
+              {diskFree} free
+            </span>
+          </div>
+          <div className="h-[4px] w-full rounded-full bg-slate-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                isDiskLow ? "bg-rose-500" : "bg-emerald-400"
+              }`}
+              style={{
+                width: `${Math.min(100, Math.max(0, diskUsedPercent))}%`,
+              }}
+            />
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowUpdaterModal(true)}
+          className="w-full pt-2 border-t border-sky-200/[0.08] flex items-center justify-between text-[11px] text-slate-400 hover:text-sky-300 transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-1.5">
+            <ArrowUpCircle className="h-3.5 w-3.5 text-sky-400" />
+            <span>Check for Updates</span>
+          </span>
+          <span className="text-slate-500 tabular-nums">v{APP_VERSION}</span>
+        </button>
+      </div>
+    </div>
+  );
+});
+
+export const Sidebar: React.FC = React.memo(() => {
+  const { platform } = usePlatform();
+  const currentSection = useAppStore((s) => s.currentSection);
+  const setSection = useAppStore((s) => s.setSection);
+
   const hasOverlayTitlebar = platform.capabilities.window_overlay_titlebar;
 
   return (
@@ -110,76 +188,8 @@ export const Sidebar: React.FC = () => {
         </nav>
       </div>
 
-      {/* Bottom Compact System Health & Updates */}
-      <div className="p-3 flex-shrink-0">
-        <div className="rounded-[11px] bg-sky-200/[0.035] border border-sky-200/[0.08] p-3 space-y-2.5 shadow-[inset_0_1px_0_rgba(186,230,253,0.06)]">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] tabular-nums">
-              <span className="text-slate-400 font-medium">Memory</span>
-              <span
-                className={`font-medium ${
-                  isMemHigh
-                    ? "text-rose-400"
-                    : memUsedPercent > 70
-                    ? "text-amber-300"
-                    : "text-sky-300"
-                }`}
-              >
-                {memUsedPercent.toFixed(0)}%
-              </span>
-            </div>
-            <div className="h-[4px] w-full rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  isMemHigh
-                    ? "bg-rose-500"
-                    : memUsedPercent > 70
-                    ? "bg-amber-400"
-                    : "bg-sky-400"
-                }`}
-                style={{
-                  width: `${Math.min(100, Math.max(0, memUsedPercent))}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] tabular-nums">
-              <span className="text-slate-400 font-medium">Storage</span>
-              <span
-                className={`font-medium ${
-                  isDiskLow ? "text-rose-400" : "text-emerald-400"
-                }`}
-              >
-                {diskFree} free
-              </span>
-            </div>
-            <div className="h-[4px] w-full rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  isDiskLow ? "bg-rose-500" : "bg-emerald-400"
-                }`}
-                style={{
-                  width: `${Math.min(100, Math.max(0, diskUsedPercent))}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowUpdaterModal(true)}
-            className="w-full pt-2 border-t border-sky-200/[0.08] flex items-center justify-between text-[11px] text-slate-400 hover:text-sky-300 transition-colors cursor-pointer"
-          >
-            <span className="flex items-center gap-1.5">
-              <ArrowUpCircle className="h-3.5 w-3.5 text-sky-400" />
-              <span>Check for Updates</span>
-            </span>
-            <span className="text-slate-500 tabular-nums">v{APP_VERSION}</span>
-          </button>
-        </div>
-      </div>
+      {/* Bottom Compact System Health & Updates (isolated from nav re-renders) */}
+      <SidebarHealthCard />
     </aside>
   );
-};
+});

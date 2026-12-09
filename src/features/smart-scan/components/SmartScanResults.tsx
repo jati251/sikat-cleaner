@@ -42,6 +42,7 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
   const [expandedOverrides, setExpandedOverrides] = React.useState<
     Record<string, boolean>
   >({});
+  const selectAllId = React.useId();
 
   const selectedSet = React.useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -51,10 +52,14 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
       : !COLLAPSED_BY_DEFAULT.has(cat);
 
   const toggleCategory = (cat: string) => {
-    setExpandedOverrides((prev) => ({
-      ...prev,
-      [cat]: !isCategoryExpanded(cat),
-    }));
+    setExpandedOverrides((prev) => {
+      const currentlyExpanded =
+        cat in prev ? prev[cat] : !COLLAPSED_BY_DEFAULT.has(cat);
+      return {
+        ...prev,
+        [cat]: !currentlyExpanded,
+      };
+    });
   };
 
   const isAllSelected =
@@ -93,10 +98,10 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
             checked={isAllSelected}
             indeterminate={isSomeSelected}
             onChange={(checked) => (checked ? onSelectAll() : onClearAll())}
-            id="select-all-smart"
+            id={selectAllId}
           />
           <label
-            htmlFor="select-all-smart"
+            htmlFor={selectAllId}
             className="cursor-pointer select-none font-medium text-white/80 tabular-nums"
           >
             Select All{" "}
@@ -169,14 +174,14 @@ export const SmartScanResults: React.FC<SmartScanResultsProps> = ({
               {/* Nested Items */}
               {isExpanded && (
                 <div className="divide-y divide-white/[0.06] border-t border-white/[0.07] bg-black/15">
-                  {catData.items.map((item: CleanItem) => (
+                  {catData.items.map((item: CleanItem, idx: number) => (
                     <CleanItemRow
                       key={item.id}
                       item={item}
                       isSelected={selectedSet.has(item.id)}
                       onToggle={onToggleItem}
-                      variant="flush"
                       showCategoryBadge={false}
+                      deferRender={idx >= 12}
                     />
                   ))}
                 </div>

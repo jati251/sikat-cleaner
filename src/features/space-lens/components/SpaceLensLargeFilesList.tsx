@@ -56,6 +56,7 @@ export const SpaceLensLargeFilesList: React.FC<
   const { isMac, revealLabel } = usePlatform();
   const [fileTypeFilter, setFileTypeFilter] = React.useState<string>("all");
   const [sortBy, setSortBy] = React.useState<LargeFileSortOption>("size_desc");
+  const selectAllId = React.useId();
   const [confirmOpen, setConfirmOpen] = React.useState(false);
 
   const fileTypeTabs = React.useMemo<TabOption[]>(
@@ -209,10 +210,10 @@ export const SpaceLensLargeFilesList: React.FC<
                   checked={isAllSelected}
                   indeterminate={selectedCount > 0 && !isAllSelected}
                   onChange={(c) => (c ? selectAll() : clearAll())}
-                  id="select-filtered-lens"
+                  id={selectAllId}
                 />
                 <label
-                  htmlFor="select-filtered-lens"
+                  htmlFor={selectAllId}
                   className="cursor-pointer select-none font-medium text-white/75 tabular-nums"
                 >
                   Select All{" "}

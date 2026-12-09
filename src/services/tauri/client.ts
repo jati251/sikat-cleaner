@@ -1,7 +1,6 @@
 import type React from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { getMockDataForCommand } from "./mocks";
 
 /**
  * Checks whether the frontend is executing inside a native Tauri WebView.
@@ -31,7 +30,11 @@ export async function safeInvoke<T>(
   if (isTauriEnvironment()) {
     return await invoke<T>(cmd, args);
   }
-  return getMockDataForCommand<T>(cmd, args);
+  if (import.meta.env.DEV) {
+    const { getMockDataForCommand } = await import("./mocks");
+    return getMockDataForCommand<T>(cmd, args);
+  }
+  throw new Error(`Tauri command "${cmd}" is unavailable outside the desktop runtime.`);
 }
 
 /**

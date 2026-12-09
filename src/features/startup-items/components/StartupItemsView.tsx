@@ -59,13 +59,13 @@ export const StartupItemsView: React.FC = () => {
     isLoading: isServicesLoading,
     refetch: refetchServices,
     isRefetching: isServicesRefetching,
-  } = useBackgroundServicesQuery(true);
+  } = useBackgroundServicesQuery(sectionTab === "services");
   const {
     data: extensions = [],
     isLoading: isExtLoading,
     refetch: refetchExt,
     isRefetching: isExtRefetching,
-  } = useBackgroundExtensionsQuery(true);
+  } = useBackgroundExtensionsQuery(sectionTab === "extensions");
 
   const toggleMutation = useToggleStartupItemMutation();
   const removeMutation = useRemoveStartupItemMutation();

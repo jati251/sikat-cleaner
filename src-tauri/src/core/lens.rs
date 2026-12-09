@@ -11,9 +11,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-#[cfg(unix)]
-use std::sync::Mutex;
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 #[cfg(unix)]
@@ -55,23 +53,28 @@ fn get_cached_dir_stat(path: &Path) -> Option<(u64, usize)> {
     }
 }
 
-fn put_cached_dir_stat(path: &Path, size_bytes: u64, item_count: usize) {
+fn put_cached_dir_stats_batch(entries: Vec<(PathBuf, u64, usize)>) {
+    if entries.is_empty() {
+        return;
+    }
     if let Ok(mut guard) = dir_cache().write() {
-        if guard.len() > 25_000 {
-            let now = Instant::now();
+        let now = Instant::now();
+        if guard.len() + entries.len() > 25_000 {
             guard.retain(|_, v| now.duration_since(v.cached_at) <= LENS_CACHE_TTL);
-            if guard.len() > 25_000 {
+            if guard.len() + entries.len() > 25_000 {
                 guard.clear();
             }
         }
-        guard.insert(
-            path.to_path_buf(),
-            CachedDirStat {
-                size_bytes,
-                item_count,
-                cached_at: Instant::now(),
-            },
-        );
+        for (path, size_bytes, item_count) in entries {
+            guard.insert(
+                path,
+                CachedDirStat {
+                    size_bytes,
+                    item_count,
+                    cached_at: now,
+                },
+            );
+        }
     }
 }
 
@@ -79,6 +82,7 @@ struct ScanContext {
     #[cfg(unix)]
     hardlink_shards: Vec<Mutex<HashSet<(u64, u64)>>>,
     skipped_dirs: AtomicUsize,
+    pending_cache: Mutex<Vec<(PathBuf, u64, usize)>>,
 }
 
 impl ScanContext {
@@ -95,6 +99,21 @@ impl ScanContext {
             #[cfg(unix)]
             hardlink_shards,
             skipped_dirs: AtomicUsize::new(0),
+            pending_cache: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn record_cache(&self, path: &Path, size_bytes: u64, item_count: usize) {
+        if let Ok(mut guard) = self.pending_cache.lock() {
+            if guard.len() < 10_000 {
+                guard.push((path.to_path_buf(), size_bytes, item_count));
+            }
+        }
+    }
+
+    fn flush_cache(self) {
+        if let Ok(entries) = self.pending_cache.into_inner() {
+            put_cached_dir_stats_batch(entries);
         }
     }
 
@@ -129,18 +148,15 @@ impl ScanContext {
 }
 
 fn should_skip_root_entry(name: &str, is_root: bool) -> bool {
-    let lower = name.to_lowercase();
-    if matches!(
-        lower.as_str(),
-        "$recycle.bin"
-            | "system volume information"
-            | "pagefile.sys"
-            | "hiberfil.sys"
-            | "swapfile.sys"
-            | "dumpstack.log.tmp"
-            | "config.msi"
-            | "documents and settings"
-    ) {
+    if name.eq_ignore_ascii_case("$recycle.bin")
+        || name.eq_ignore_ascii_case("system volume information")
+        || name.eq_ignore_ascii_case("pagefile.sys")
+        || name.eq_ignore_ascii_case("hiberfil.sys")
+        || name.eq_ignore_ascii_case("swapfile.sys")
+        || name.eq_ignore_ascii_case("dumpstack.log.tmp")
+        || name.eq_ignore_ascii_case("config.msi")
+        || name.eq_ignore_ascii_case("documents and settings")
+    {
         return true;
     }
 
@@ -311,8 +327,8 @@ pub fn scan_folder_lens(
     let entries_vec: Vec<fs::DirEntry> = read_entries
         .filter_map(|e| e.ok())
         .filter(|e| {
-            let name = e.file_name().to_string_lossy().to_string();
-            !should_skip_root_entry(&name, is_root)
+            let name = e.file_name();
+            !should_skip_root_entry(&name.to_string_lossy(), is_root)
         })
         .collect();
 
@@ -406,7 +422,11 @@ pub fn scan_folder_lens(
     let mut sorted_children = children;
     sorted_children.sort_by_key(|b| std::cmp::Reverse(b.size_bytes));
 
-    let total_bytes = sorted_children.iter().map(|c| c.size_bytes).sum();
+    let total_bytes = sorted_children
+        .iter()
+        .fold(0u64, |acc, c| acc.saturating_add(c.size_bytes));
+    let skipped_count = ctx.skipped_count();
+    ctx.flush_cache();
 
     let (disk_total_bytes, disk_used_bytes) = if is_root {
         let disks = get_disk_stats();
@@ -428,7 +448,7 @@ pub fn scan_folder_lens(
         children: sorted_children,
         permission_denied: false,
         error_message: None,
-        skipped_count: ctx.skipped_count(),
+        skipped_count,
         disk_total_bytes,
         disk_used_bytes,
     })
@@ -511,7 +531,7 @@ fn get_dir_size_parallel(path: &Path, depth: usize, ctx: &ScanContext) -> (u64, 
     };
 
     if depth <= MAX_CACHE_DEPTH {
-        put_cached_dir_stat(path, result.0, result.1);
+        ctx.record_cache(path, result.0, result.1);
     }
 
     result

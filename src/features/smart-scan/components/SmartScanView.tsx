@@ -9,14 +9,16 @@ import { formatBytesParts } from "@/utils/formatters";
 import { CleanItem } from "@/types";
 
 export const SmartScanView: React.FC = () => {
-  const [isScanning, setIsScanning] = React.useState(false);
   const [statusMessage, setStatusMessage] = React.useState<{
     text: string;
     variant: "danger" | "warn";
   } | null>(null);
 
-  const { data: scanSummary, refetch: triggerSmartScan } =
-    useSmartScanQuery(false);
+  const {
+    data: scanSummary,
+    isFetching: isScanning,
+    refetch: triggerSmartScan,
+  } = useSmartScanQuery(false);
   const cleanMutation = useCleanMutation();
   const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
 
@@ -45,7 +47,6 @@ export const SmartScanView: React.FC = () => {
   const scanCompleted = !isScanning && Boolean(scanSummary);
 
   const handleStartSmartScan = async () => {
-    setIsScanning(true);
     setStatusMessage(null);
     clearAll();
 
@@ -68,8 +69,6 @@ export const SmartScanView: React.FC = () => {
         text: `Smart scan failed: ${String(e)}`,
         variant: "danger",
       });
-    } finally {
-      setIsScanning(false);
     }
   };
 

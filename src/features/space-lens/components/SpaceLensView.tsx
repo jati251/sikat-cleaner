@@ -32,6 +32,8 @@ import {
   ExternalLink,
 } from "lucide-react";
 
+const EMPTY_NODES: LensNode[] = [];
+
 export const SpaceLensView: React.FC = () => {
   const { platform } = usePlatform();
   const [viewMode, setViewMode] = React.useState<"bubble" | "list">("bubble");
@@ -328,7 +330,7 @@ export const SpaceLensView: React.FC = () => {
                 </div>
               ) : (
                 <SpaceLensBubbleMap
-                  nodes={folderData?.children || []}
+                  nodes={folderData?.children ?? EMPTY_NODES}
                   totalBytes={folderData?.total_bytes || 0}
                   currentPath={folderData?.current_path || platform.root_path}
                   selectedNodeId={selectedNode?.id || null}

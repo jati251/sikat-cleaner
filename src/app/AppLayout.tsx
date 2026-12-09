@@ -1,5 +1,4 @@
 import React, { Suspense, lazy } from "react";
-import { motion, AnimatePresence } from "motion/react";
 import { startWindowDragging } from "@/services/tauri";
 import { Sidebar } from "./Sidebar";
 import { getSectionMeta } from "./navigation";
@@ -109,14 +108,12 @@ export const AppLayout: React.FC = () => {
   useKeyboardShortcuts();
 
   const { platform } = usePlatform();
-  const {
-    currentSection,
-    showSuccessModal,
-    setShowSuccessModal,
-    showUpdaterModal,
-    setShowUpdaterModal,
-    lastReclaimedBytes,
-  } = useAppStore();
+  const currentSection = useAppStore((s) => s.currentSection);
+  const showSuccessModal = useAppStore((s) => s.showSuccessModal);
+  const setShowSuccessModal = useAppStore((s) => s.setShowSuccessModal);
+  const showUpdaterModal = useAppStore((s) => s.showUpdaterModal);
+  const setShowUpdaterModal = useAppStore((s) => s.setShowUpdaterModal);
+  const lastReclaimedBytes = useAppStore((s) => s.lastReclaimedBytes);
 
   const meta = getSectionMeta(currentSection, platform);
   const hasOverlayTitlebar = platform.capabilities.window_overlay_titlebar;
@@ -153,28 +150,22 @@ export const AppLayout: React.FC = () => {
 
         <div className="flex-1 overflow-hidden relative z-10">
           <Suspense fallback={<ViewFallback />}>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={currentSection}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -2 }}
-                transition={{ duration: 0.14, ease: "easeOut" }}
-                className="h-full w-full overflow-hidden"
-              >
-                {currentSection === "smart-scan" && <SmartScanView />}
-                {currentSection === "system-junk" && <SystemJunkView />}
-                {currentSection === "developer-junk" && <DeveloperJunkView />}
-                {currentSection === "duplicates" && <DuplicatesView />}
-                {currentSection === "privacy" && <PrivacyView />}
-                {currentSection === "space-lens" && <SpaceLensView />}
-                {currentSection === "large-files" && <LargeFilesView />}
-                {currentSection === "app-manager" && <AppManagerView />}
-                {currentSection === "startup-items" && <StartupItemsView />}
-                {currentSection === "optimize-repair" && <OptimizeRepairView />}
-                {currentSection === "performance" && <PerformanceView />}
-              </motion.div>
-            </AnimatePresence>
+            <div
+              key={currentSection}
+              className="h-full w-full overflow-hidden animate-view-enter"
+            >
+              {currentSection === "smart-scan" && <SmartScanView />}
+              {currentSection === "system-junk" && <SystemJunkView />}
+              {currentSection === "developer-junk" && <DeveloperJunkView />}
+              {currentSection === "duplicates" && <DuplicatesView />}
+              {currentSection === "privacy" && <PrivacyView />}
+              {currentSection === "space-lens" && <SpaceLensView />}
+              {currentSection === "large-files" && <LargeFilesView />}
+              {currentSection === "app-manager" && <AppManagerView />}
+              {currentSection === "startup-items" && <StartupItemsView />}
+              {currentSection === "optimize-repair" && <OptimizeRepairView />}
+              {currentSection === "performance" && <PerformanceView />}
+            </div>
           </Suspense>
         </div>
 

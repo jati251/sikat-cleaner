@@ -1,5 +1,4 @@
 import React from "react";
-import confetti from "canvas-confetti";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { formatBytesParts } from "@/utils/formatters";
@@ -21,18 +20,27 @@ export const CleanSuccessModal: React.FC<CleanSuccessModalProps> = ({
   const parts = formatBytesParts(reclaimedBytes);
 
   React.useEffect(() => {
-    if (isOpen) {
-      try {
+    if (!isOpen) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    let cancelled = false;
+    void import("canvas-confetti")
+      .then(({ default: confetti }) => {
+        if (cancelled) return;
         confetti({
           particleCount: 65,
           spread: 60,
           origin: { y: 0.6 },
           colors: ["#0a84ff", "#30d158", "#5ac8fa", "#bf5af2", "#ffffff"],
         });
-      } catch {
+      })
+      .catch(() => {
         // Safe in non-canvas env
-      }
-    }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
 
   return (

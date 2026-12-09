@@ -1,5 +1,4 @@
 import React from "react";
-import { motion } from "motion/react";
 import { cn } from "@/utils/cn";
 
 export interface ProgressBarProps {
@@ -59,17 +58,11 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
         )}
       >
         {indeterminate ? (
-          <motion.div
+          <div
             className={cn(
-              "h-full w-1/3 rounded-full absolute top-0 bottom-0",
+              "h-full w-1/3 rounded-full animate-indeterminate-bar",
               colorStyles[color]
             )}
-            animate={{ left: ["-35%", "100%"] }}
-            transition={{
-              repeat: Infinity,
-              duration: 1.35,
-              ease: "easeInOut",
-            }}
           />
         ) : (
           <div

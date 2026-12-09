@@ -1,33 +1,17 @@
-use crate::core::fs_utils::{delete_path, get_path_size, is_safe_to_delete};
+use crate::core::fs_utils::{
+    delete_path, get_path_size, is_safe_single_segment, is_safe_to_delete,
+};
 use crate::core::process::silent_command;
-use crate::core::scan_summary::{build_summary, empty_summary};
+use crate::core::scan_summary::build_summary;
 use crate::models::{AppItem, CleanItem, ScanSummary};
+use crate::platform::windows::parse_json_array;
 use rayon::prelude::*;
-use serde_json::Value;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn parse_json_array(raw: &str) -> Vec<Value> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Vec::new();
-    }
-    match serde_json::from_str::<Value>(trimmed) {
-        Ok(Value::Array(arr)) => arr,
-        Ok(obj @ Value::Object(_)) => vec![obj],
-        _ => Vec::new(),
-    }
-}
-
-fn is_safe_single_segment(s: &str) -> bool {
-    let trimmed = s.trim();
-    !trimmed.is_empty()
-        && trimmed != "."
-        && trimmed != ".."
-        && !trimmed.contains('/')
-        && !trimmed.contains('\\')
-        && !trimmed.contains(':')
+fn is_safe_windows_segment(s: &str) -> bool {
+    is_safe_single_segment(s) && !s.contains(':')
 }
 
 fn find_windows_app_leftovers(name: &str, publisher: Option<&str>) -> (Vec<String>, u64) {
@@ -53,7 +37,7 @@ fn find_windows_app_leftovers(name: &str, publisher: Option<&str>) -> (Vec<Strin
 
     let mut candidates: Vec<PathBuf> = Vec::new();
     let clean_name = name.trim();
-    if is_safe_single_segment(clean_name)
+    if is_safe_windows_segment(clean_name)
         && !blocked_names.contains(&clean_name.to_lowercase().as_str())
     {
         if let Some(ref l) = local {
@@ -65,8 +49,8 @@ fn find_windows_app_leftovers(name: &str, publisher: Option<&str>) -> (Vec<Strin
     }
 
     if let Some(pub_str) = publisher.map(str::trim) {
-        if is_safe_single_segment(pub_str)
-            && is_safe_single_segment(clean_name)
+        if is_safe_windows_segment(pub_str)
+            && is_safe_windows_segment(clean_name)
             && !blocked_names.contains(&pub_str.to_lowercase().as_str())
         {
             if let Some(ref l) = local {
@@ -94,7 +78,17 @@ fn find_windows_app_leftovers(name: &str, publisher: Option<&str>) -> (Vec<Strin
     (paths, total_size)
 }
 
-pub fn scan_applications() -> Vec<AppItem> {
+struct RawRegistryApp {
+    key_name: String,
+    name: String,
+    version: String,
+    publisher: String,
+    install_loc: String,
+    uninstall_cmd: String,
+    est_size_kb: u64,
+}
+
+fn fetch_installed_app_registry_entries() -> Vec<RawRegistryApp> {
     let script = r#"
 $roots = @(
   'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
@@ -129,18 +123,8 @@ $items = foreach ($root in $roots) {
 
     let raw_items = parse_json_array(&out);
     let mut seen_names: HashSet<String> = HashSet::new();
+    let mut unique: Vec<RawRegistryApp> = Vec::new();
 
-    struct RawApp {
-        key_name: String,
-        name: String,
-        version: String,
-        publisher: String,
-        install_loc: String,
-        uninstall_cmd: String,
-        est_size_kb: u64,
-    }
-
-    let mut unique: Vec<RawApp> = Vec::new();
     for val in raw_items {
         let name = val
             .get("Name")
@@ -162,7 +146,7 @@ $items = foreach ($root in $roots) {
             continue;
         }
 
-        unique.push(RawApp {
+        unique.push(RawRegistryApp {
             key_name: val
                 .get("KeyName")
                 .and_then(|v| v.as_str())
@@ -199,6 +183,12 @@ $items = foreach ($root in $roots) {
                 .unwrap_or(0),
         });
     }
+
+    unique
+}
+
+pub fn scan_applications() -> Vec<AppItem> {
+    let unique = fetch_installed_app_registry_entries();
 
     let mut apps: Vec<AppItem> = unique
         .into_par_iter()
@@ -263,17 +253,29 @@ pub fn uninstall_app(
     leftover_paths: &[String],
     uninstall_command: Option<&str>,
 ) -> Result<(), String> {
-    let cmd = uninstall_command
+    let requested_cmd = uninstall_command
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| {
             "No registered Windows uninstaller command found for this application. Uninstall via Windows Settings → Installed Apps.".to_string()
         })?;
 
-    // Launch the application's registered Windows uninstaller cleanly (preserving quoted paths)
+    // Verify the uninstall command exists in the Windows Uninstall registry keys before executing
+    // so an untrusted IPC payload cannot execute arbitrary shell commands.
+    let registered_entries = fetch_installed_app_registry_entries();
+    let verified_cmd = registered_entries
+        .iter()
+        .find(|entry| entry.uninstall_cmd.eq_ignore_ascii_case(requested_cmd))
+        .map(|entry| entry.uninstall_cmd.as_str())
+        .ok_or_else(|| {
+            "Safety guard: Uninstaller command does not match any registered Windows application."
+                .to_string()
+        })?;
+
+    // Launch the verified Windows uninstaller cleanly (preserving quoted paths)
     use std::os::windows::process::CommandExt;
     let status = silent_command("cmd.exe")
-        .raw_arg(format!("/C \"{}\"", cmd))
+        .raw_arg(format!("/C \"{}\"", verified_cmd))
         .status()
         .map_err(|e| format!("Failed to launch Windows uninstaller: {}", e))?;
 
@@ -332,7 +334,8 @@ pub fn reset_app(leftover_paths: &[String]) -> Result<u64, String> {
 }
 
 pub fn scan_orphaned_leftovers() -> ScanSummary {
-    let installed_apps = scan_applications();
+    // Query lightweight registry metadata only — avoids recursively measuring every installed app folder.
+    let installed_apps = fetch_installed_app_registry_entries();
     let mut installed_tokens: HashSet<String> = HashSet::new();
 
     for app in &installed_apps {
@@ -351,7 +354,8 @@ pub fn scan_orphaned_leftovers() -> ScanSummary {
                 installed_tokens.insert(w);
             }
         }
-        if let Some(ref pub_name) = app.publisher {
+        if !app.publisher.is_empty() {
+            let pub_name = &app.publisher;
             let p_norm: String = pub_name
                 .to_lowercase()
                 .chars()
@@ -493,9 +497,5 @@ pub fn scan_orphaned_leftovers() -> ScanSummary {
         })
         .collect();
 
-    if items.is_empty() {
-        empty_summary()
-    } else {
-        build_summary(items)
-    }
+    build_summary(items)
 }

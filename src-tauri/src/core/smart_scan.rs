@@ -37,17 +37,28 @@ pub fn clean_items(paths: Vec<String>, use_trash: bool) -> CleanResult {
 
         let before_size = platform::safety::virtual_target_size(&path_str)
             .unwrap_or_else(|| get_path_size(&path_str));
+        let is_virtual = platform::safety::is_virtual_clean_target(&path_str);
         match delete_path(&path_str, use_trash) {
             Ok(_) => {
-                let after_size = platform::safety::virtual_target_size(&path_str)
-                    .unwrap_or_else(|| get_path_size(&path_str));
-                reclaimed_bytes = reclaimed_bytes.saturating_add(before_size.saturating_sub(after_size));
+                let p = std::path::Path::new(&path_str);
+                let after_size = if !is_virtual
+                    && !platform::safety::should_empty_in_place(p)
+                    && !p.exists()
+                {
+                    0
+                } else {
+                    platform::safety::virtual_target_size(&path_str)
+                        .unwrap_or_else(|| get_path_size(&path_str))
+                };
+                reclaimed_bytes =
+                    reclaimed_bytes.saturating_add(before_size.saturating_sub(after_size));
                 deleted_count += 1;
             }
             Err(e) => {
                 let after_size = platform::safety::virtual_target_size(&path_str)
                     .unwrap_or_else(|| get_path_size(&path_str));
-                reclaimed_bytes = reclaimed_bytes.saturating_add(before_size.saturating_sub(after_size));
+                reclaimed_bytes =
+                    reclaimed_bytes.saturating_add(before_size.saturating_sub(after_size));
                 failed_items.push(format!("{}: {}", path_str, e));
             }
         }

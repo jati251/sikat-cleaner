@@ -6,13 +6,20 @@ export const MEMORY_STATS_QUERY_KEY = ["memory-stats"] as const;
 export const DISK_STATS_QUERY_KEY = ["disk-stats"] as const;
 export const SYSTEM_MONITOR_QUERY_KEY = ["system-monitor"] as const;
 
+function adaptiveInterval(activeMs: number): number | false {
+  if (typeof document === "undefined") return activeMs;
+  if (document.visibilityState === "hidden") return false;
+  return document.hasFocus() ? activeMs : activeMs * 3;
+}
+
 export function useSystemMonitorQuery() {
   return useQuery({
     queryKey: SYSTEM_MONITOR_QUERY_KEY,
     queryFn: async () => {
       return await safeInvoke<SystemMonitorSnapshot>("get_system_monitor");
     },
-    refetchInterval: 2000,
+    refetchInterval: () => adaptiveInterval(2000),
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -35,7 +42,8 @@ export function useMemoryStatsQuery() {
     queryFn: async () => {
       return await safeInvoke<MemoryStats>("get_memory_stats");
     },
-    refetchInterval: 3000,
+    refetchInterval: () => adaptiveInterval(3000),
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -45,7 +53,8 @@ export function useDiskStatsQuery() {
     queryFn: async () => {
       return await safeInvoke<DiskStats[]>("get_disk_stats");
     },
-    refetchInterval: 15_000,
+    refetchInterval: () => adaptiveInterval(15_000),
+    refetchIntervalInBackground: false,
     staleTime: 1000 * 10,
   });
 }

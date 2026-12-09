@@ -13,16 +13,17 @@ export interface CleanItemRowProps {
   isSelected: boolean;
   onToggle: (id: string) => void;
   badgeVariant?: "neutral" | "cyan" | "purple" | "emerald" | "amber" | "rose";
-  variant?: "card" | "flush";
   showCategoryBadge?: boolean;
+  deferRender?: boolean;
 }
 
-export const CleanItemRow: React.FC<CleanItemRowProps> = ({
+export const CleanItemRow: React.FC<CleanItemRowProps> = React.memo(({
   item,
   isSelected,
   onToggle,
   badgeVariant = "cyan",
   showCategoryBadge = true,
+  deferRender = false,
 }) => {
   const { revealLabel } = usePlatform();
   const canReveal = isRevealableFilesystemPath(item.path);
@@ -31,11 +32,15 @@ export const CleanItemRow: React.FC<CleanItemRowProps> = ({
     <div
       onClick={() => onToggle(item.id)}
       className={`group flex items-center justify-between px-3.5 py-2.5 transition-colors cursor-pointer gap-3 ${
-        isSelected ? "bg-sky-400/[0.11]" : "hover:bg-sky-200/[0.04]"
-      }`}
+        deferRender ? "cv-row " : ""
+      }${isSelected ? "bg-sky-400/[0.11]" : "hover:bg-sky-200/[0.04]"}`}
     >
       <div className="flex items-center gap-3 min-w-0 flex-1">
-        <Checkbox checked={isSelected} onChange={() => onToggle(item.id)} />
+        <Checkbox
+          checked={isSelected}
+          onChange={() => onToggle(item.id)}
+          aria-label={`Select ${item.title}`}
+        />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-[13px] font-medium text-white/92 truncate">
@@ -86,4 +91,4 @@ export const CleanItemRow: React.FC<CleanItemRowProps> = ({
       </div>
     </div>
   );
-};
+});

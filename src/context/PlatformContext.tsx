@@ -28,7 +28,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
     queryFn: () => safeInvoke<PlatformInfo>("get_platform_info"),
     staleTime: Infinity,
     gcTime: Infinity,
-    initialData: FALLBACK_PLATFORM,
+    placeholderData: FALLBACK_PLATFORM,
   });
 
   const platform = data ?? FALLBACK_PLATFORM;

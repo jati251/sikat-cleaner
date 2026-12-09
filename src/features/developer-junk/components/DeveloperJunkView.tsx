@@ -6,7 +6,6 @@ import {
   useRuntimeVersionsQuery,
   useShellProfileQuery,
   PROJECT_BUILDS_QUERY_KEY,
-  DEVELOPER_JUNK_QUERY_KEY,
 } from "../api";
 import { RuntimeVersionsPanel } from "./RuntimeVersionsPanel";
 import { ShellProfilerPanel } from "./ShellProfilerPanel";
@@ -57,7 +56,9 @@ export const DeveloperJunkView: React.FC = () => {
     isRefetching,
   } = useDeveloperJunkQuery();
   const { data: detectedWorkspaces = [] } = useDevWorkspacesQuery();
-  const { data: runtimes = [] } = useRuntimeVersionsQuery(true);
+  const { data: runtimes = [] } = useRuntimeVersionsQuery(
+    sectionTab === "runtimes"
+  );
   const { data: shellProfile } = useShellProfileQuery(sectionTab === "shell");
   const cleanMutation = useCleanMutation();
   const setLastReclaimed = useAppStore((state) => state.setLastReclaimed);
@@ -196,7 +197,6 @@ export const DeveloperJunkView: React.FC = () => {
         });
       }
       await queryClient.invalidateQueries({ queryKey: PROJECT_BUILDS_QUERY_KEY });
-      await queryClient.invalidateQueries({ queryKey: DEVELOPER_JUNK_QUERY_KEY });
     } catch (err) {
       setStatusMessage({
         text: `Cleanup error: ${String(err)}`,

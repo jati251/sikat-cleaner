@@ -254,11 +254,12 @@ pub fn restart_file_manager() -> Result<String, String> {
 }
 
 pub fn reveal_in_file_manager(path: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
     let normalized = path.replace('/', "\\");
     let target = Path::new(&normalized);
     if target.is_file() {
         silent_command("explorer.exe")
-            .arg(format!("/select,{}", normalized))
+            .raw_arg(format!("/select,\"{}\"", normalized.replace('"', "")))
             .spawn()
             .map_err(|e| e.to_string())?;
     } else {

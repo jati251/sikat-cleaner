@@ -36,6 +36,7 @@ export const CleanItemList: React.FC<CleanItemListProps> = ({
   totalBytes,
 }) => {
   const [sortBy, setSortBy] = React.useState<CleanSortOption>("size_desc");
+  const selectAllId = React.useId();
 
   const selectedSet = React.useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -79,10 +80,10 @@ export const CleanItemList: React.FC<CleanItemListProps> = ({
             checked={isAllSelected}
             indeterminate={isSomeSelected}
             onChange={(checked) => (checked ? onSelectAll() : onClearAll())}
-            id="select-filtered-clean"
+            id={selectAllId}
           />
           <label
-            htmlFor="select-filtered-clean"
+            htmlFor={selectAllId}
             className="cursor-pointer select-none font-medium text-white/75 tabular-nums"
           >
             Select All{" "}
@@ -126,14 +127,14 @@ export const CleanItemList: React.FC<CleanItemListProps> = ({
 
       {/* Grouped Item Rows */}
       <div className="divide-y divide-white/[0.06]">
-        {sortedItems.map((item) => (
+        {sortedItems.map((item, idx) => (
           <CleanItemRow
             key={item.id}
             item={item}
             isSelected={selectedSet.has(item.id)}
             onToggle={onToggleItem}
             badgeVariant={badgeVariant}
-            variant="flush"
+            deferRender={idx >= 12}
           />
         ))}
       </div>

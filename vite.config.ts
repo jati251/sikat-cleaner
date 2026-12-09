@@ -49,20 +49,24 @@ export default defineConfig(() => ({
       output: {
         manualChunks(id) {
           if (id.includes("node_modules")) {
-            if (id.includes("react") || id.includes("react-dom")) {
-              return "vendor-react";
-            }
-            if (id.includes("motion")) {
-              return "vendor-motion";
-            }
             if (id.includes("lucide-react")) {
               return "vendor-icons";
             }
-            if (id.includes("d3-hierarchy") || id.includes("canvas-confetti")) {
-              return "vendor-viz";
-            }
             if (id.includes("@tanstack") || id.includes("zustand")) {
               return "vendor-state";
+            }
+            if (id.includes("d3-hierarchy")) {
+              return "vendor-viz";
+            }
+            if (id.includes("canvas-confetti")) {
+              return "vendor-confetti";
+            }
+            if (
+              id.includes("/react/") ||
+              id.includes("/react-dom/") ||
+              id.includes("/scheduler/")
+            ) {
+              return "vendor-react";
             }
             return "vendor";
           }

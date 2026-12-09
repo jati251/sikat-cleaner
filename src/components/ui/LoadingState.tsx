@@ -1,6 +1,7 @@
 import React from "react";
 import { Loader2 } from "lucide-react";
 import { ProgressBar } from "./ProgressBar";
+import { usePlatform } from "@/context/PlatformContext";
 
 export interface LoadingStateProps {
   title?: string;
@@ -15,10 +16,11 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
   stages,
   className = "",
 }) => {
+  const { platform } = usePlatform();
   const defaultStages = [
     label,
     "Reading filesystem metadata…",
-    "Querying macOS cache registries…",
+    `Querying ${platform.os_label} cache registries…`,
     "Analyzing item sizes and dependencies…",
   ];
 

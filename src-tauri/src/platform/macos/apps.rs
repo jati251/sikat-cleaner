@@ -1,4 +1,6 @@
-use crate::core::fs_utils::{delete_path, get_path_size, is_safe_to_delete};
+use crate::core::fs_utils::{
+    delete_path, get_path_size, is_safe_single_segment, is_safe_to_delete, normalize_path,
+};
 use crate::core::scan_summary::{build_summary, empty_summary};
 use crate::models::{AppItem, CleanItem, ScanSummary};
 use crate::platform::macos::plist::{extract_plist_string_from_xml, read_plist_as_xml};
@@ -37,25 +39,26 @@ pub fn scan_applications() -> Vec<AppItem> {
     apps
 }
 
+const PROTECTED_SYSTEM_APPS: &[&str] = &[
+    "Finder",
+    "Safari",
+    "System Settings",
+    "App Store",
+    "Calculator",
+    "Calendar",
+    "Contacts",
+    "Maps",
+    "Messages",
+    "Music",
+    "Photos",
+    "Shortcuts",
+    "Utilities",
+];
+
 fn inspect_app_bundle(app_path: &Path) -> Option<AppItem> {
     let file_stem = app_path.file_stem()?.to_string_lossy().to_string();
 
-    let protected_system_apps = [
-        "Finder",
-        "Safari",
-        "System Settings",
-        "App Store",
-        "Calculator",
-        "Calendar",
-        "Contacts",
-        "Maps",
-        "Messages",
-        "Music",
-        "Photos",
-        "Shortcuts",
-        "Utilities",
-    ];
-    if protected_system_apps.contains(&file_stem.as_str()) {
+    if PROTECTED_SYSTEM_APPS.contains(&file_stem.as_str()) {
         return None;
     }
 
@@ -101,22 +104,13 @@ fn inspect_app_bundle(app_path: &Path) -> Option<AppItem> {
         app_path: app_path_str,
         app_size,
         leftovers_size,
-        total_size: app_size + leftovers_size,
+        total_size: app_size.saturating_add(leftovers_size),
         leftover_paths,
         version,
         publisher: None,
         uninstall_command: None,
         icon: None,
     })
-}
-
-fn is_safe_single_segment(s: &str) -> bool {
-    let trimmed = s.trim();
-    !trimmed.is_empty()
-        && trimmed != "."
-        && trimmed != ".."
-        && !trimmed.contains('/')
-        && !trimmed.contains('\\')
 }
 
 fn find_app_leftovers(name: &str, bundle_id: &str) -> (Vec<String>, u64) {
@@ -159,7 +153,7 @@ fn find_app_leftovers(name: &str, bundle_id: &str) -> (Vec<String>, u64) {
             if is_safe_to_delete(&path_str) && !paths.contains(&path_str) {
                 let size = get_path_size(candidate);
                 paths.push(path_str);
-                total_size += size;
+                total_size = total_size.saturating_add(size);
             }
         }
     }
@@ -172,12 +166,32 @@ pub fn uninstall_app(
     leftover_paths: &[String],
     _uninstall_command: Option<&str>,
 ) -> Result<(), String> {
-    let app = Path::new(app_path);
+    let app = normalize_path(Path::new(app_path));
     if app.extension().map(|e| e != "app").unwrap_or(true) {
         return Err(format!(
             "Safety guard: Refusing to uninstall non-.app path: {}",
             app_path
         ));
+    }
+
+    let in_allowed_app_dir = app.starts_with(Path::new("/Applications"))
+        || dirs::home_dir()
+            .map(|h| app.starts_with(normalize_path(&h.join("Applications"))))
+            .unwrap_or(false);
+    if !in_allowed_app_dir {
+        return Err(format!(
+            "Safety guard: Refusing to uninstall app outside /Applications or ~/Applications: {}",
+            app_path
+        ));
+    }
+
+    if let Some(stem) = app.file_stem().and_then(|s| s.to_str()) {
+        if PROTECTED_SYSTEM_APPS.contains(&stem) {
+            return Err(format!(
+                "Safety guard: Refusing to uninstall protected macOS app: {}",
+                stem
+            ));
+        }
     }
 
     delete_path(app_path, false)?;
@@ -213,7 +227,7 @@ pub fn reset_app(leftover_paths: &[String]) -> Result<u64, String> {
         match delete_path(p, false) {
             Ok(_) => {
                 let after = get_path_size(p);
-                reclaimed += before.saturating_sub(after);
+                reclaimed = reclaimed.saturating_add(before.saturating_sub(after));
             }
             Err(e) => {
                 failed.push(format!("{}: {}", p, e));
@@ -233,7 +247,6 @@ pub fn reset_app(leftover_paths: &[String]) -> Result<u64, String> {
 }
 
 fn collect_installed_app_signatures() -> HashSet<String> {
-    let mut sigs: HashSet<String> = HashSet::new();
     let mut search_dirs = vec![
         PathBuf::from("/Applications"),
         PathBuf::from("/System/Applications"),
@@ -243,40 +256,48 @@ fn collect_installed_app_signatures() -> HashSet<String> {
         search_dirs.push(home.join("Applications"));
     }
 
+    let mut app_paths: Vec<PathBuf> = Vec::new();
     for dir in search_dirs {
         if let Ok(entries) = fs::read_dir(&dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() && path.extension().map(|e| e == "app").unwrap_or(false) {
-                    if let Some(stem) = path.file_stem() {
-                        let s = stem.to_string_lossy().to_lowercase();
-                        sigs.insert(s.clone());
-                        sigs.insert(s.replace(' ', ""));
-                    }
-                    let plist = path.join("Contents/Info.plist");
-                    if let Some(xml) = read_plist_as_xml(&plist) {
-                        if let Some(bid) = extract_plist_string_from_xml(&xml, "CFBundleIdentifier")
-                        {
-                            sigs.insert(bid.to_lowercase());
-                            if let Some(last) = bid.split('.').next_back() {
-                                if last.len() >= 4 {
-                                    sigs.insert(last.to_lowercase());
-                                }
-                            }
-                        }
-                        if let Some(name) =
-                            extract_plist_string_from_xml(&xml, "CFBundleDisplayName")
-                                .or_else(|| extract_plist_string_from_xml(&xml, "CFBundleName"))
-                        {
-                            sigs.insert(name.to_lowercase());
-                        }
-                    }
+                    app_paths.push(path);
                 }
             }
         }
     }
 
-    sigs
+    let per_app: Vec<Vec<String>> = app_paths
+        .into_par_iter()
+        .map(|path| {
+            let mut local = Vec::new();
+            if let Some(stem) = path.file_stem() {
+                let s = stem.to_string_lossy().to_lowercase();
+                local.push(s.replace(' ', ""));
+                local.push(s);
+            }
+            let plist = path.join("Contents/Info.plist");
+            if let Some(xml) = read_plist_as_xml(&plist) {
+                if let Some(bid) = extract_plist_string_from_xml(&xml, "CFBundleIdentifier") {
+                    if let Some(last) = bid.split('.').next_back() {
+                        if last.len() >= 4 {
+                            local.push(last.to_lowercase());
+                        }
+                    }
+                    local.push(bid.to_lowercase());
+                }
+                if let Some(name) = extract_plist_string_from_xml(&xml, "CFBundleDisplayName")
+                    .or_else(|| extract_plist_string_from_xml(&xml, "CFBundleName"))
+                {
+                    local.push(name.to_lowercase());
+                }
+            }
+            local
+        })
+        .collect();
+
+    per_app.into_iter().flatten().collect()
 }
 
 pub fn scan_orphaned_leftovers() -> ScanSummary {

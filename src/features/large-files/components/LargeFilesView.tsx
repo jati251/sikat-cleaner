@@ -121,7 +121,7 @@ export const LargeFilesView: React.FC = () => {
   );
   const { data: overview } = useStorageOverviewQuery(activeTab === "breakdown");
 
-  const nowSecs = Math.floor(Date.now() / 1000);
+  const [nowSecs] = React.useState(() => Math.floor(Date.now() / 1000));
 
   const filteredFiles = React.useMemo(() => {
     let list = largeFiles;

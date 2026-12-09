@@ -43,11 +43,17 @@ export function useAppUpdate(options: UseAppUpdateOptions = {}) {
     },
   });
 
+  const recheck = React.useCallback(() => {
+    setDownloadProgress({ downloaded: 0, total: 0 });
+    setIsReadyToRestart(false);
+    return query.refetch();
+  }, [query]);
+
   return {
     updateInfo: query.data ?? null,
     isChecking: query.isLoading || query.isFetching,
     checkError: query.error?.message ?? null,
-    recheck: query.refetch,
+    recheck,
     downloadUpdate: downloadMutation.mutateAsync,
     isDownloading: downloadMutation.isPending,
     downloadError: downloadMutation.error?.message ?? null,

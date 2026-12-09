@@ -12,100 +12,77 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
-fn read_hkcu_value(subkey: &str, name: &str) -> Option<String> {
-    let script = format!(
-        "(Get-ItemProperty -Path {} -Name {} -ErrorAction SilentlyContinue).{}",
-        ps_quote(subkey),
-        ps_quote(name),
-        name
-    );
+fn run_ps_script(script: &str) -> Result<String, String> {
     let out = silent_command("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output()
-        .ok()?;
+        .map_err(|e| e.to_string())?;
     if out.status.success() {
-        let val = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if val.is_empty() {
-            None
-        } else {
-            Some(val)
-        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
-        None
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
     }
 }
 
-fn write_hkcu_dword(subkey: &str, name: &str, val: u32) -> Result<(), String> {
-    let script = format!(
-        "if (-not (Test-Path {k})) {{ New-Item -Path {k} -Force | Out-Null }}; Set-ItemProperty -Path {k} -Name {n} -Value {v} -Type DWord",
+fn ps_set_hkcu_dword(subkey: &str, name: &str, val: u32) -> String {
+    format!(
+        "if (-not (Test-Path {k})) {{ New-Item -Path {k} -Force | Out-Null }}; Set-ItemProperty -Path {k} -Name {n} -Value {v} -Type DWord;",
         k = ps_quote(subkey),
         n = ps_quote(name),
         v = val
-    );
-    let out = silent_command("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-    }
+    )
 }
 
-fn write_hkcu_string(subkey: &str, name: &str, val: &str) -> Result<(), String> {
-    let script = format!(
-        "if (-not (Test-Path {k})) {{ New-Item -Path {k} -Force | Out-Null }}; Set-ItemProperty -Path {k} -Name {n} -Value {v} -Type String",
+fn ps_set_hkcu_string(subkey: &str, name: &str, val: &str) -> String {
+    format!(
+        "if (-not (Test-Path {k})) {{ New-Item -Path {k} -Force | Out-Null }}; Set-ItemProperty -Path {k} -Name {n} -Value {v} -Type String;",
         k = ps_quote(subkey),
         n = ps_quote(name),
         v = ps_quote(val)
-    );
-    let out = silent_command("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-    }
+    )
 }
 
 pub fn get_lightweight_tweaks_state(partial_notice: Option<String>) -> LightweightTweaksState {
-    let enable_transparency = read_hkcu_value(
-        "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-        "EnableTransparency",
-    )
-    .map(|v| v != "0")
-    .unwrap_or(true);
-    let reduce_transparency = !enable_transparency;
+    // Batch all 5 HKCU reads into a single PowerShell invocation (instead of 5 separate cold starts).
+    let read_script = r#"
+function Get-RegVal($p, $n) {
+  try { $v = (Get-ItemProperty -Path $p -Name $n -ErrorAction Stop).$n; if ($null -ne $v) { return [string]$v } } catch {}
+  return ''
+}
+[PSCustomObject]@{
+  EnableTransparency = Get-RegVal 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' 'EnableTransparency'
+  MinAnimate         = Get-RegVal 'HKCU:\Control Panel\Desktop\WindowMetrics' 'MinAnimate'
+  TaskbarAnimations  = Get-RegVal 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'TaskbarAnimations'
+  GlobalUserDisabled = Get-RegVal 'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications' 'GlobalUserDisabled'
+  SoftLandingEnabled = Get-RegVal 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'SoftLandingEnabled'
+} | ConvertTo-Json -Compress
+"#;
 
-    let min_animate = read_hkcu_value("HKCU:\\Control Panel\\Desktop\\WindowMetrics", "MinAnimate")
-        .map(|v| v != "0")
-        .unwrap_or(true);
-    let disable_window_animations = !min_animate;
+    let parsed: Option<serde_json::Value> = run_ps_script(read_script)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok());
 
-    let taskbar_anim = read_hkcu_value(
-        "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
-        "TaskbarAnimations",
-    )
-    .map(|v| v != "0")
-    .unwrap_or(true);
-    let reduce_motion = !taskbar_anim;
+    let reg_str = |key: &str| -> Option<&str> {
+        parsed
+            .as_ref()
+            .and_then(|v| v.get(key))
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+    };
 
-    let bg_apps_disabled = read_hkcu_value(
-        "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications",
-        "GlobalUserDisabled",
-    )
-    .map(|v| v == "1")
-    .unwrap_or(false);
-
-    let tips_disabled = read_hkcu_value(
-        "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
-        "SoftLandingEnabled",
-    )
-    .map(|v| v == "0")
-    .unwrap_or(false);
+    let reduce_transparency = reg_str("EnableTransparency")
+        .map(|v| v == "0")
+        .unwrap_or(false);
+    let disable_window_animations = reg_str("MinAnimate").map(|v| v == "0").unwrap_or(false);
+    let reduce_motion = reg_str("TaskbarAnimations")
+        .map(|v| v == "0")
+        .unwrap_or(false);
+    let bg_apps_disabled = reg_str("GlobalUserDisabled")
+        .map(|v| v == "1")
+        .unwrap_or(false);
+    let tips_disabled = reg_str("SoftLandingEnabled")
+        .map(|v| v == "0")
+        .unwrap_or(false);
 
     let items = vec![
         TweakItem {
@@ -160,57 +137,61 @@ pub fn get_lightweight_tweaks_state(partial_notice: Option<String>) -> Lightweig
     }
 }
 
+fn tweak_ps_snippet(tweak_id: &str, enable: bool) -> Result<String, String> {
+    match tweak_id {
+        "reduce_transparency" => Ok(ps_set_hkcu_dword(
+            "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+            "EnableTransparency",
+            if enable { 0 } else { 1 },
+        )),
+        "disable_window_animations" => Ok(ps_set_hkcu_string(
+            "HKCU:\\Control Panel\\Desktop\\WindowMetrics",
+            "MinAnimate",
+            if enable { "0" } else { "1" },
+        )),
+        "reduce_motion" => Ok(ps_set_hkcu_dword(
+            "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+            "TaskbarAnimations",
+            if enable { 0 } else { 1 },
+        )),
+        "disable_background_apps" => Ok(ps_set_hkcu_dword(
+            "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications",
+            "GlobalUserDisabled",
+            if enable { 1 } else { 0 },
+        )),
+        "disable_tips_suggestions" => {
+            let val = if enable { 0 } else { 1 };
+            let key = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager";
+            Ok(format!(
+                "{}\n{}\n{}",
+                ps_set_hkcu_dword(key, "SoftLandingEnabled", val),
+                ps_set_hkcu_dword(key, "SystemPaneSuggestionsEnabled", val),
+                ps_set_hkcu_dword(key, "SubscribedContent-338389Enabled", val),
+            ))
+        }
+        _ => Err(format!("Unknown Windows tweak identifier: {}", tweak_id)),
+    }
+}
+
 pub fn apply_lightweight_tweak(
     tweak_id: &str,
     enable: bool,
 ) -> Result<LightweightTweaksState, String> {
-    match tweak_id {
-        "reduce_transparency" => {
-            write_hkcu_dword(
-                "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                "EnableTransparency",
-                if enable { 0 } else { 1 },
-            )?;
-        }
-        "disable_window_animations" => {
-            write_hkcu_string(
-                "HKCU:\\Control Panel\\Desktop\\WindowMetrics",
-                "MinAnimate",
-                if enable { "0" } else { "1" },
-            )?;
-        }
-        "reduce_motion" => {
-            write_hkcu_dword(
-                "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
-                "TaskbarAnimations",
-                if enable { 0 } else { 1 },
-            )?;
-        }
-        "disable_background_apps" => {
-            write_hkcu_dword(
-                "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications",
-                "GlobalUserDisabled",
-                if enable { 1 } else { 0 },
-            )?;
-        }
-        "disable_tips_suggestions" => {
-            let val = if enable { 0 } else { 1 };
-            let key = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager";
-            write_hkcu_dword(key, "SoftLandingEnabled", val)?;
-            let _ = write_hkcu_dword(key, "SystemPaneSuggestionsEnabled", val);
-            let _ = write_hkcu_dword(key, "SubscribedContent-338389Enabled", val);
-        }
-        _ => return Err(format!("Unknown Windows tweak identifier: {}", tweak_id)),
-    }
-
+    let snippet = tweak_ps_snippet(tweak_id, enable)?;
+    run_ps_script(&snippet)?;
     Ok(get_lightweight_tweaks_state(None))
 }
 
 pub fn apply_lightweight_preset(enable_all: bool) -> Result<LightweightTweaksState, String> {
-    apply_lightweight_tweak("reduce_transparency", enable_all)?;
-    apply_lightweight_tweak("disable_window_animations", enable_all)?;
-    apply_lightweight_tweak("reduce_motion", enable_all)?;
-    apply_lightweight_tweak("disable_background_apps", enable_all)?;
+    // Batch all 4 preset writes into a single PowerShell invocation and read state once at the end.
+    let combined = [
+        tweak_ps_snippet("reduce_transparency", enable_all)?,
+        tweak_ps_snippet("disable_window_animations", enable_all)?,
+        tweak_ps_snippet("reduce_motion", enable_all)?,
+        tweak_ps_snippet("disable_background_apps", enable_all)?,
+    ]
+    .join("\n");
+    run_ps_script(&combined)?;
     Ok(get_lightweight_tweaks_state(None))
 }
 
@@ -310,14 +291,30 @@ fn read_power_assertions() -> Vec<PowerAssertionInfo> {
 }
 
 pub fn run_bottleneck_audit() -> OptimizationReport {
-    let monitor = get_system_monitor();
-    let disks = get_disk_stats();
-    let tweaks = get_lightweight_tweaks_state(None);
-    let battery = read_battery_health();
-    let power_assertions = read_power_assertions();
-    let startup_items = scan_startup_items();
-    let services = scan_background_services();
-    let extensions = scan_background_extensions();
+    let (monitor, disks, tweaks, battery, power_assertions, startup_items, services, extensions) =
+        std::thread::scope(|s| {
+            let t_monitor = s.spawn(get_system_monitor);
+            let t_disks = s.spawn(get_disk_stats);
+            let t_tweaks = s.spawn(|| get_lightweight_tweaks_state(None));
+            let t_battery = s.spawn(read_battery_health);
+            let t_power = s.spawn(read_power_assertions);
+            let t_startup = s.spawn(scan_startup_items);
+            let t_services = s.spawn(scan_background_services);
+            let t_ext = s.spawn(scan_background_extensions);
+
+            (
+                t_monitor.join().unwrap_or_else(|_| get_system_monitor()),
+                t_disks.join().unwrap_or_default(),
+                t_tweaks
+                    .join()
+                    .unwrap_or_else(|_| get_lightweight_tweaks_state(None)),
+                t_battery.join().ok().flatten(),
+                t_power.join().unwrap_or_default(),
+                t_startup.join().unwrap_or_default(),
+                t_services.join().unwrap_or_default(),
+                t_ext.join().unwrap_or_default(),
+            )
+        });
 
     let mut issues: Vec<BottleneckIssue> = Vec::new();
     let mut score: i32 = 100;

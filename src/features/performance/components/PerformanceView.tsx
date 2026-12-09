@@ -1,7 +1,6 @@
 import React from "react";
 import {
   useSystemMonitorQuery,
-  useMemoryStatsQuery,
   useDiskStatsQuery,
   usePurgeMemoryMutation,
   useFlushDnsMutation,
@@ -102,9 +101,8 @@ export const PerformanceView: React.FC = () => {
     isLoading: isMonitorLoading,
   } = useSystemMonitorQuery();
   const setSection = useAppStore((s) => s.setSection);
-  const { data: fallbackMemStats } = useMemoryStatsQuery();
   const { data: diskStats = [] } = useDiskStatsQuery();
-  const { data: auditPreview } = useBottleneckAuditQuery(true);
+  const { data: auditPreview } = useBottleneckAuditQuery(false);
   const purgeMutation = usePurgeMemoryMutation();
   const flushDnsMutation = useFlushDnsMutation();
   const previewCacheMutation = useRebuildPreviewCacheMutation();
@@ -233,7 +231,7 @@ export const PerformanceView: React.FC = () => {
     }
   };
 
-  const memStats = monitor?.memory ?? fallbackMemStats;
+  const memStats = monitor?.memory;
   const memPercent = memStats?.percentage_used ?? 0;
   const cpuPercent = memStats?.cpu_usage ?? 0;
   const primaryDisk = findPrimaryDisk(diskStats);

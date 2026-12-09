@@ -1,22 +1,50 @@
-use crate::core::fs_utils::delete_path;
+use crate::core::fs_utils::{delete_path, normalize_path};
 use crate::core::process::{ps_quote, silent_command};
 use crate::models::{BackgroundExtensionItem, BackgroundServiceItem, StartupItem};
+use crate::platform::windows::parse_json_array;
 use crate::platform::windows::safety::run_admin_command;
-use serde_json::Value;
 use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-fn parse_json_array(raw: &str) -> Vec<Value> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Vec::new();
+const ALLOWED_RUN_HIVES: &[&str] = &[
+    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+    "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+    "HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run",
+];
+
+fn windows_startup_dirs() -> Vec<(PathBuf, &'static str)> {
+    let mut dirs_vec: Vec<(PathBuf, &'static str)> = Vec::new();
+    if let Some(roaming) = dirs::config_dir() {
+        dirs_vec.push((
+            roaming.join("Microsoft\\Windows\\Start Menu\\Programs\\Startup"),
+            "User",
+        ));
     }
-    match serde_json::from_str::<Value>(trimmed) {
-        Ok(Value::Array(arr)) => arr,
-        Ok(obj @ Value::Object(_)) => vec![obj],
-        _ => Vec::new(),
+    let program_data =
+        std::env::var("ProgramData").unwrap_or_else(|_| "C:\\ProgramData".to_string());
+    dirs_vec.push((
+        PathBuf::from(program_data).join("Microsoft\\Windows\\Start Menu\\Programs\\Startup"),
+        "System",
+    ));
+    dirs_vec
+}
+
+fn is_path_in_startup_folder(path: &Path) -> bool {
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+    {
+        return false;
     }
+    let norm = normalize_path(path);
+    let norm_lower = norm.to_string_lossy().to_ascii_lowercase();
+    windows_startup_dirs().into_iter().any(|(dir, _)| {
+        let dir_lower = normalize_path(&dir).to_string_lossy().to_ascii_lowercase();
+        let prefix = format!("{}\\", dir_lower.trim_end_matches('\\'));
+        norm_lower.starts_with(&prefix)
+    })
 }
 
 fn extract_exe_from_command(raw_cmd: &str) -> Option<String> {
@@ -31,8 +59,8 @@ fn extract_exe_from_command(raw_cmd: &str) -> Option<String> {
             return Some(candidate.to_string());
         }
     }
-    // Look for .exe boundary
-    let lower = trimmed.to_lowercase();
+    // Look for .exe boundary using ASCII lowercase so byte indices always match `trimmed`.
+    let lower = trimmed.to_ascii_lowercase();
     if let Some(idx) = lower.find(".exe") {
         return Some(trimmed[..idx + 4].trim().to_string());
     }
@@ -51,13 +79,9 @@ fn expand_windows_env(raw: &str) -> String {
         "USERPROFILE",
     ] {
         if let Ok(val) = std::env::var(var) {
-            let needle = format!("%{}%", var);
-            if out.to_lowercase().contains(&needle.to_lowercase()) {
-                // Case-insensitive replacement
-                let lower_out = out.to_lowercase();
-                if let Some(pos) = lower_out.find(&needle.to_lowercase()) {
-                    out.replace_range(pos..pos + needle.len(), &val);
-                }
+            let needle_lower = format!("%{}%", var.to_ascii_lowercase());
+            while let Some(pos) = out.to_ascii_lowercase().find(&needle_lower) {
+                out.replace_range(pos..pos + needle_lower.len(), &val);
             }
         }
     }
@@ -179,17 +203,7 @@ foreach ($src in $sources) {
     }
 
     // 2. Startup Folder shortcuts (User & All Users)
-    let mut startup_dirs: Vec<(PathBuf, &'static str)> = Vec::new();
-    if let Some(roaming) = dirs::config_dir() {
-        startup_dirs.push((
-            roaming.join("Microsoft\\Windows\\Start Menu\\Programs\\Startup"),
-            "User",
-        ));
-    }
-    startup_dirs.push((
-        PathBuf::from("C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"),
-        "System",
-    ));
+    let startup_dirs = windows_startup_dirs();
 
     for (dir, scope) in startup_dirs {
         if !dir.is_dir() {
@@ -234,7 +248,16 @@ foreach ($src in $sources) {
 fn parse_reg_startup_path(path_str: &str) -> Option<(&str, &str, bool)> {
     let rest = path_str.strip_prefix("reg:")?;
     let (hive_path, value_name) = rest.split_once("::")?;
-    let is_system = hive_path.starts_with("HKLM\\");
+    if value_name.trim().is_empty() {
+        return None;
+    }
+    if !ALLOWED_RUN_HIVES
+        .iter()
+        .any(|allowed| hive_path.eq_ignore_ascii_case(allowed))
+    {
+        return None;
+    }
+    let is_system = hive_path.to_ascii_uppercase().starts_with("HKLM\\");
     Some((hive_path, value_name, is_system))
 }
 
@@ -277,6 +300,9 @@ pub fn toggle_startup_item(path_str: &str, enable: bool) -> Result<(), String> {
 
     // Startup folder file toggle (.lnk <-> .lnk.disabled)
     let path = Path::new(path_str);
+    if !is_path_in_startup_folder(path) {
+        return Err("Safety guard: Startup item path is outside Windows Startup folders.".to_string());
+    }
     if !path.exists() {
         return Err("Startup item file not found.".to_string());
     }
@@ -313,6 +339,15 @@ pub fn remove_startup_item(path_str: &str) -> Result<(), String> {
             }
         }
         return Ok(());
+    }
+
+    if path_str.starts_with("reg:") {
+        return Err("Safety guard: Unrecognized or disallowed Windows Run registry key.".to_string());
+    }
+
+    let path = Path::new(path_str);
+    if !is_path_in_startup_folder(path) {
+        return Err("Safety guard: Refusing to remove file outside Windows Startup folders.".to_string());
     }
 
     delete_path(path_str, false)

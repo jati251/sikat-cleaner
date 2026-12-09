@@ -1,7 +1,9 @@
 use crate::core::fs_utils::{
     categorize_extension, expand_path, fast_dir_bytes, is_path_symlink_or_reparse,
-    is_safe_to_delete, is_symlink_or_reparse,
+    is_safe_to_delete,
 };
+#[cfg(target_os = "windows")]
+use crate::core::fs_utils::is_symlink_or_reparse;
 use crate::core::system_monitor::get_disk_stats;
 use crate::models::{LargeFileItem, StorageBucket, StorageOverview};
 use crate::platform;
@@ -54,7 +56,7 @@ pub fn scan_large_files(
     min_size_mb: Option<u64>,
     scope: Option<String>,
 ) -> Vec<LargeFileItem> {
-    let min_bytes = min_size_mb.unwrap_or(50) * 1024 * 1024;
+    let min_bytes = min_size_mb.unwrap_or(50).saturating_mul(1024 * 1024);
     let scope_str = scope.as_deref().unwrap_or("home");
 
     let base_paths: Vec<PathBuf> = if let Some(custom) = target_dir.filter(|s| !s.trim().is_empty())
@@ -102,10 +104,13 @@ pub fn scan_large_files(
                 .into_iter()
                 .filter_entry(|e| {
                     let name = e.file_name().to_string_lossy();
+                    #[cfg(target_os = "windows")]
                     let not_reparse = e
                         .metadata()
                         .map(|m| !is_symlink_or_reparse(&m))
                         .unwrap_or(false);
+                    #[cfg(not(target_os = "windows"))]
+                    let not_reparse = !e.file_type().is_symlink();
                     not_reparse
                         && !name.starts_with('.')
                         && !matches!(
@@ -172,10 +177,13 @@ pub fn scan_installers_and_archives() -> Vec<LargeFileItem> {
                 .into_iter()
                 .filter_entry(|e| {
                     let name = e.file_name().to_string_lossy();
+                    #[cfg(target_os = "windows")]
                     let not_reparse = e
                         .metadata()
                         .map(|m| !is_symlink_or_reparse(&m))
                         .unwrap_or(false);
+                    #[cfg(not(target_os = "windows"))]
+                    let not_reparse = !e.file_type().is_symlink();
                     not_reparse && !name.starts_with('.') && name != "node_modules"
                 })
                 .filter_map(|e| e.ok())
@@ -191,7 +199,7 @@ pub fn scan_installers_and_archives() -> Vec<LargeFileItem> {
                     if ext == "exe" && !is_downloads {
                         continue;
                     }
-                    if installer_exts.iter().any(|e| *e == ext.as_str()) {
+                    if installer_exts.contains(&ext.as_str()) {
                         if let Ok(meta) = entry.metadata() {
                             if meta.len() >= min_bytes {
                                 if let Some(item) = make_large_file_item(entry.path(), &meta) {
@@ -286,7 +294,9 @@ pub fn scan_storage_overview() -> StorageOverview {
     buckets.sort_by_key(|b| std::cmp::Reverse(b.size_bytes));
     buckets.truncate(18);
 
-    let total_scanned_bytes = buckets.iter().map(|b| b.size_bytes).sum();
+    let total_scanned_bytes = buckets
+        .iter()
+        .fold(0u64, |acc, b| acc.saturating_add(b.size_bytes));
 
     StorageOverview {
         total_scanned_bytes,

@@ -74,6 +74,7 @@ export const InstallersSweeperPanel: React.FC = () => {
     isAllSelected,
     selectedCount,
     totalSelectedBytes,
+    setSelectedIds,
   } = useItemSelection<LargeFileItem>({
     items,
     getItemId: (f) => f.id,
@@ -86,10 +87,7 @@ export const InstallersSweeperPanel: React.FC = () => {
   );
 
   const selectOnlyInstallers = () => {
-    clearAll();
-    for (const item of installerItems) {
-      toggleItem(item.id);
-    }
+    setSelectedIds(installerItems.map((item) => item.id));
   };
 
   const handleCleanSelected = async () => {

@@ -54,9 +54,17 @@ pub fn is_os_safe_to_delete(p: &Path) -> bool {
 }
 
 pub fn should_empty_in_place(p: &Path) -> bool {
+    if p == Path::new("/Library/Logs/DiagnosticReports") {
+        return true;
+    }
     if let Some(home) = dirs::home_dir() {
         let home_norm = normalize_path(&home);
-        if p == home_norm.join(".Trash") || p == home_norm.join("Library/Logs") {
+        if p == home_norm.join(".Trash")
+            || p == home_norm.join("Library/Logs")
+            || p == home_norm.join("Library/Saved Application State")
+            || p == home_norm.join("Library/HTTPStorages")
+            || p == home_norm.join("Library/Application Support/com.apple.sharedfilelist")
+        {
             return true;
         }
     }
@@ -68,13 +76,30 @@ pub fn is_admin_cleanable_system_cache(path: &Path) -> bool {
         Path::new("/Library/Caches"),
         Path::new("/Library/Logs/DiagnosticReports"),
     ];
-    allowed_roots
+    let lexical_ok = allowed_roots
         .iter()
-        .any(|root| path == *root || path.starts_with(root))
+        .any(|root| path == *root || path.starts_with(root));
+    if !lexical_ok {
+        return false;
+    }
+    if let Some(parent) = path.parent() {
+        if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+            if let Some(leaf) = path.file_name() {
+                let canon = normalize_path(&canon_parent.join(leaf));
+                return allowed_roots
+                    .iter()
+                    .any(|root| canon == *root || canon.starts_with(root));
+            }
+        }
+    }
+    true
 }
 
 /// Execute a shell command with macOS administrator privileges via osascript.
 pub fn run_admin_command(cmd: &str) -> Result<String, String> {
+    if cmd.contains('\n') || cmd.contains('\r') || cmd.contains('\0') {
+        return Err("Safety guard: Rejected control characters in elevated command.".to_string());
+    }
     let escaped = cmd.replace('\\', "\\\\").replace('"', "\\\"");
     let script = format!(
         "do shell script \"{}\" with administrator privileges",
@@ -103,6 +128,14 @@ pub fn run_admin_command(cmd: &str) -> Result<String, String> {
 
 pub fn delete_with_admin_privileges(path: &Path) -> Result<(), String> {
     let path_str = path.to_string_lossy();
-    let cmd = format!("/bin/rm -rf {}", shell_quote(&path_str));
+    let quoted = shell_quote(&path_str);
+    let cmd = if should_empty_in_place(path) {
+        format!(
+            "/usr/bin/find {} -mindepth 1 -maxdepth 1 -exec /bin/rm -rf {{}} +",
+            quoted
+        )
+    } else {
+        format!("/bin/rm -rf {}", quoted)
+    };
     run_admin_command(&cmd).map(|_| ())
 }

@@ -40,7 +40,7 @@ pub mod capabilities {
     }
 
     pub fn installer_and_archive_extensions() -> &'static [&'static str] {
-        &["deb", "rpm", "AppImage", "iso", "zip", "tar", "gz", "tgz", "7z", "rar", "xz", "bz2"]
+        &["deb", "rpm", "appimage", "iso", "zip", "tar", "gz", "tgz", "7z", "rar", "xz", "bz2"]
     }
 
     pub fn storage_overview_extra_roots() -> Vec<(String, PathBuf, bool)> {

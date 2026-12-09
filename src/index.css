@@ -172,6 +172,81 @@ body,
   animation: mac-spin 0.85s linear infinite;
 }
 
+/* Lightweight GPU-composited UI transitions (replaces heavy runtime animation library) */
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-view-enter {
+  animation: view-enter 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes indeterminate-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(385%);
+  }
+}
+
+.animate-indeterminate-bar {
+  will-change: transform;
+  animation: indeterminate-slide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast-enter {
+  animation: toast-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes dialog-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-dialog-pop {
+  animation: dialog-pop 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Offscreen list rendering optimization for large scan results (apply below initial fold) */
+.cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 56px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-view-enter,
+  .animate-toast-enter,
+  .animate-dialog-pop,
+  .animate-orb-breathe {
+    animation: none;
+  }
+}
+
 /* Selection */
 ::selection {
   background: rgba(0, 194, 255, 0.34);

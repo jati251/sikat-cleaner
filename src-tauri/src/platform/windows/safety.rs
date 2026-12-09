@@ -194,18 +194,50 @@ pub fn is_admin_cleanable_system_cache(path: &Path) -> bool {
     is_whitelisted_windows_cache(&lower)
 }
 
+/// Encode a PowerShell script as UTF-16LE Base64 for `-EncodedCommand` (no temp `.ps1` TOCTOU).
+fn encode_powershell_utf16le_base64(script: &str) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut bytes = Vec::with_capacity(script.len() * 2);
+    for unit in script.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3f) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((triple >> 6) & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(triple & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
 /// Execute a PowerShell command elevated via Windows UAC (`Start-Process -Verb RunAs`),
-/// capturing stdout/stderr cleanly through temporary files.
+/// passing the payload via `-EncodedCommand` (avoiding temp `.ps1` TOCTOU) and capturing output.
 pub fn run_admin_command(ps_script: &str) -> Result<String, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(1);
+
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let pid = std::process::id();
     let tmp_dir = std::env::temp_dir();
-    let script_file: PathBuf = tmp_dir.join(format!("sikat_elevated_{}_{}.ps1", pid, stamp));
-    let out_file: PathBuf = tmp_dir.join(format!("sikat_elevated_{}_{}.out", pid, stamp));
-    let err_file: PathBuf = tmp_dir.join(format!("sikat_elevated_{}_{}.err", pid, stamp));
+    let out_file: PathBuf = tmp_dir.join(format!("sikat_elevated_{}_{}_{}.out", pid, stamp, seq));
+    let err_file: PathBuf = tmp_dir.join(format!("sikat_elevated_{}_{}_{}.err", pid, stamp, seq));
 
     let wrapped = format!(
         "$ErrorActionPreference = 'Stop'\ntry {{\n  $res = & {{\n{}\n  }} 2>&1 | Out-String\n  Set-Content -Path {} -Value $res -Encoding UTF8\n}} catch {{\n  Set-Content -Path {} -Value $_.Exception.Message -Encoding UTF8\n  exit 1\n}}\n",
@@ -213,13 +245,11 @@ pub fn run_admin_command(ps_script: &str) -> Result<String, String> {
         ps_quote(&out_file.to_string_lossy()),
         ps_quote(&err_file.to_string_lossy()),
     );
-
-    fs::write(&script_file, wrapped)
-        .map_err(|e| format!("Failed to prepare elevated script: {}", e))?;
+    let encoded = encode_powershell_utf16le_base64(&wrapped);
 
     let launcher = format!(
-        "$p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',{}) -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode",
-        ps_quote(&script_file.to_string_lossy())
+        "$p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-EncodedCommand',{}) -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode",
+        ps_quote(&encoded)
     );
 
     let res = silent_command("powershell.exe")
@@ -228,7 +258,6 @@ pub fn run_admin_command(ps_script: &str) -> Result<String, String> {
 
     let stdout_text = fs::read_to_string(&out_file).unwrap_or_default();
     let stderr_text = fs::read_to_string(&err_file).unwrap_or_default();
-    let _ = fs::remove_file(&script_file);
     let _ = fs::remove_file(&out_file);
     let _ = fs::remove_file(&err_file);
 

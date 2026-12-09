@@ -30,6 +30,10 @@ export function useItemSelection<T>({
   getItemBytes,
 }: UseItemSelectionOptions<T>): UseItemSelectionReturn {
   const [rawSelectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const getItemIdRef = React.useRef(getItemId);
+  const getItemBytesRef = React.useRef(getItemBytes);
+  getItemIdRef.current = getItemId;
+  getItemBytesRef.current = getItemBytes;
 
   // Derive valid selection intersected with current `items` so stale/deleted IDs never leak
   const { selectedIds, selectedSet, totalSelectedBytes } = React.useMemo(() => {
@@ -37,14 +41,16 @@ export function useItemSelection<T>({
     const validIds: string[] = [];
     const validSet = new Set<string>();
     let bytes = 0;
+    const readId = getItemIdRef.current;
+    const readBytes = getItemBytesRef.current;
 
     for (const item of items) {
-      const id = getItemId(item);
+      const id = readId(item);
       if (rawSet.has(id)) {
         validIds.push(id);
         validSet.add(id);
-        if (getItemBytes) {
-          bytes += getItemBytes(item);
+        if (readBytes) {
+          bytes += readBytes(item);
         }
       }
     }
@@ -54,7 +60,7 @@ export function useItemSelection<T>({
       selectedSet: validSet,
       totalSelectedBytes: bytes,
     };
-  }, [items, rawSelectedIds, getItemId, getItemBytes]);
+  }, [items, rawSelectedIds]);
 
   const toggleItem = React.useCallback((id: string) => {
     setSelectedIds((prev) =>
@@ -77,8 +83,9 @@ export function useItemSelection<T>({
   }, []);
 
   const selectAll = React.useCallback(() => {
-    setSelectedIds(items.map(getItemId));
-  }, [items, getItemId]);
+    const readId = getItemIdRef.current;
+    setSelectedIds(items.map((item) => readId(item)));
+  }, [items]);
 
   const clearAll = React.useCallback(() => {
     setSelectedIds([]);

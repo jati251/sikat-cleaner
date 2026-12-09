@@ -9,6 +9,7 @@ export interface CheckboxProps {
   disabled?: boolean;
   className?: string;
   id?: string;
+  "aria-label"?: string;
 }
 
 export const Checkbox: React.FC<CheckboxProps> = ({
@@ -18,6 +19,7 @@ export const Checkbox: React.FC<CheckboxProps> = ({
   disabled = false,
   className,
   id,
+  "aria-label": ariaLabel,
 }) => {
   const isActive = checked || indeterminate;
 
@@ -26,6 +28,7 @@ export const Checkbox: React.FC<CheckboxProps> = ({
       type="button"
       id={id}
       role="checkbox"
+      aria-label={ariaLabel}
       aria-checked={indeterminate && !checked ? "mixed" : checked}
       disabled={disabled}
       onClick={(e) => {

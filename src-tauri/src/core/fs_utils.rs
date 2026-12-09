@@ -2,6 +2,7 @@ use crate::platform;
 use rayon::prelude::*;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
 use walkdir::WalkDir;
 
 #[cfg(target_os = "windows")]
@@ -53,9 +54,16 @@ pub fn get_path_size<P: AsRef<Path>>(path: P) -> u64 {
         .follow_links(false)
         .into_iter()
         .filter_entry(|e| {
-            e.metadata()
-                .map(|m| !is_symlink_or_reparse(&m))
-                .unwrap_or(false)
+            #[cfg(target_os = "windows")]
+            {
+                e.metadata()
+                    .map(|m| !is_symlink_or_reparse(&m))
+                    .unwrap_or(false)
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                !e.file_type().is_symlink()
+            }
         })
         .filter_map(|e| e.ok())
         .take(50_000)
@@ -143,10 +151,101 @@ pub fn normalize_path(path: &Path) -> PathBuf {
     normalized
 }
 
+/// Validate that a folder/file name is a single safe path segment without traversal characters.
+pub fn is_safe_single_segment(name: &str) -> bool {
+    let trimmed = name.trim();
+    !trimmed.is_empty()
+        && !trimmed.contains('/')
+        && !trimmed.contains('\\')
+        && !trimmed.contains('\0')
+        && trimmed != "."
+        && trimmed != ".."
+        && !trimmed.contains("..")
+}
+
+struct ProtectedHomePaths {
+    home: PathBuf,
+    subdirs: Vec<PathBuf>,
+}
+
+fn protected_home_paths() -> Option<&'static ProtectedHomePaths> {
+    static CACHE: OnceLock<Option<ProtectedHomePaths>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let home = dirs::home_dir()?;
+            let home_norm = normalize_path(&home);
+            const PROTECTED_NAMES: &[&str] = &[
+                "Desktop",
+                "Documents",
+                "Downloads",
+                "Library",
+                "AppData",
+                "Movies",
+                "Videos",
+                "Music",
+                "Pictures",
+                "Public",
+                "Applications",
+                "Contacts",
+                "Favorites",
+                "Links",
+                "OneDrive",
+                "Saved Games",
+                "Searches",
+            ];
+            let subdirs = PROTECTED_NAMES
+                .iter()
+                .map(|d| home_norm.join(d))
+                .collect();
+            Some(ProtectedHomePaths {
+                home: home_norm,
+                subdirs,
+            })
+        })
+        .as_ref()
+}
+
+fn is_normalized_path_safe(p: &Path) -> bool {
+    if let Some(protected) = protected_home_paths() {
+        if paths_equal(p, &protected.home) {
+            return false;
+        }
+        if protected.subdirs.iter().any(|dir| paths_equal(p, dir)) {
+            return false;
+        }
+    }
+
+    platform::safety::is_os_safe_to_delete(p)
+}
+
+/// Resolve the nearest existing ancestor via `canonicalize` and re-attach remaining segments
+/// so symlinked parent directories cannot bypass path safety guards.
+fn canonicalize_parent_for_safety(p: &Path) -> Option<PathBuf> {
+    // Check parent (not the leaf itself, because deleting a symlink itself is safe if its parent is safe).
+    let parent = p.parent()?;
+    let leaf = p.file_name()?;
+    let mut ancestor = parent;
+    let mut tail: Vec<&std::ffi::OsStr> = vec![leaf];
+    while !ancestor.exists() {
+        let name = ancestor.file_name()?;
+        tail.push(name);
+        ancestor = ancestor.parent()?;
+    }
+    let mut resolved = fs::canonicalize(ancestor).ok()?;
+    for seg in tail.into_iter().rev() {
+        resolved.push(seg);
+    }
+    Some(normalize_path(&resolved))
+}
+
 /// Verify that a path is safe to delete and not a critical root/system/user directory.
 pub fn is_safe_to_delete(path_str: &str) -> bool {
     let trimmed = path_str.trim();
-    if trimmed.is_empty() {
+    if trimmed.is_empty()
+        || trimmed.contains('\n')
+        || trimmed.contains('\r')
+        || trimmed.contains('\0')
+    {
         return false;
     }
 
@@ -169,40 +268,19 @@ pub fn is_safe_to_delete(path_str: &str) -> bool {
     }
 
     let p = normalize_path(raw_path);
+    if !is_normalized_path_safe(&p) {
+        return false;
+    }
 
-    if let Some(home) = dirs::home_dir() {
-        let home_norm = normalize_path(&home);
-        if paths_equal(&p, &home_norm) {
+    // Also verify canonicalized parent path so a symlinked ancestor cannot redirect deletion
+    // into a protected system or user directory.
+    if let Some(canon) = canonicalize_parent_for_safety(&p) {
+        if !paths_equal(&canon, &p) && !is_normalized_path_safe(&canon) {
             return false;
-        }
-        // Disallow direct top-level personal folders inside home
-        let protected_home_dirs = [
-            "Desktop",
-            "Documents",
-            "Downloads",
-            "Library",
-            "AppData",
-            "Movies",
-            "Videos",
-            "Music",
-            "Pictures",
-            "Public",
-            "Applications",
-            "Contacts",
-            "Favorites",
-            "Links",
-            "OneDrive",
-            "Saved Games",
-            "Searches",
-        ];
-        for dir_name in protected_home_dirs {
-            if paths_equal(&p, &home_norm.join(dir_name)) {
-                return false;
-            }
         }
     }
 
-    platform::safety::is_os_safe_to_delete(&p)
+    true
 }
 
 /// Compare two paths using OS-appropriate case sensitivity (case-insensitive on Windows).
