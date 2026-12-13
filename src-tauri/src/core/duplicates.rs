@@ -69,7 +69,12 @@ fn hash_file_full(path: &Path) -> Option<String> {
     }
 
     let digest = hasher.finalize();
-    Some(digest.iter().map(|b| format!("{:02x}", b)).collect())
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        use std::fmt::Write;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    Some(hex)
 }
 
 /// Fast 3-stage duplicate file finder:
