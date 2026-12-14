@@ -1,12 +1,28 @@
 use crate::platform;
 use rayon::prelude::*;
 use std::fs;
+use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
-use walkdir::WalkDir;
 
 #[cfg(target_os = "windows")]
 use std::os::windows::fs::MetadataExt as WinMetadataExt;
+
+/// Cross-platform permission error check (avoids treating Unix EIO=5 as Windows ERROR_ACCESS_DENIED=5).
+pub fn is_permission_error(e: &io::Error) -> bool {
+    if e.kind() == io::ErrorKind::PermissionDenied {
+        return true;
+    }
+    #[cfg(unix)]
+    if matches!(e.raw_os_error(), Some(1) | Some(13)) {
+        return true;
+    }
+    #[cfg(windows)]
+    if e.raw_os_error() == Some(5) {
+        return true;
+    }
+    false
+}
 
 /// Returns true if metadata represents a symlink or (on Windows) an NTFS reparse point/junction.
 pub fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
@@ -30,8 +46,8 @@ pub fn is_path_symlink_or_reparse(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Calculate the total size in bytes of a file or directory recursively.
-/// Skips symlinks and NTFS reparse points to prevent loops and double counting.
+/// Calculate the total size in bytes of a file or directory recursively using parallel Rayon traversal.
+/// Skips symlinks, NTFS reparse points, and cloud-backed mounts to prevent loops, hangs, and double counting.
 pub fn get_path_size<P: AsRef<Path>>(path: P) -> u64 {
     let p = path.as_ref();
     let meta = match fs::symlink_metadata(p) {
@@ -47,64 +63,46 @@ pub fn get_path_size<P: AsRef<Path>>(path: P) -> u64 {
         return meta.len();
     }
 
-    let mut total: u64 = 0;
-    for entry in WalkDir::new(p)
-        .min_depth(1)
-        .max_depth(10)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| {
-            #[cfg(target_os = "windows")]
-            {
-                e.metadata()
-                    .map(|m| !is_symlink_or_reparse(&m))
-                    .unwrap_or(false)
-            }
-            #[cfg(not(target_os = "windows"))]
-            {
-                !e.file_type().is_symlink()
-            }
-        })
-        .filter_map(|e| e.ok())
-        .take(50_000)
-    {
-        if entry.file_type().is_file() {
-            total = total.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
-        }
-    }
-    total
+    parallel_dir_bytes(p, 0, 16)
 }
 
 /// Fast recursive directory sizing for large directories (Storage Overview & System Data X-Ray).
-/// Uses `/usr/bin/du -sk` on Unix and a parallel Rayon walker skipping NTFS junctions on Windows.
+/// Uses an in-process parallel Rayon walker that skips symlinks, NTFS junctions, and CloudStorage mounts.
 pub fn fast_dir_bytes(path: &Path) -> u64 {
-    if !path.exists() {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(_) => return 0,
+    };
+    if is_symlink_or_reparse(&meta) {
         return 0;
     }
-
-    #[cfg(unix)]
-    {
-        if let Ok(o) = crate::core::process::silent_command("/usr/bin/du")
-            .arg("-sk")
-            .arg(path)
-            .output()
-        {
-            let text = String::from_utf8_lossy(&o.stdout);
-            if let Some(kb) = text
-                .split_whitespace()
-                .next()
-                .and_then(|s| s.parse::<u64>().ok())
-            {
-                return kb.saturating_mul(1024);
-            }
-        }
+    if meta.is_file() {
+        return meta.len();
     }
-
-    parallel_dir_bytes(path, 0)
+    parallel_dir_bytes(path, 0, 32)
 }
 
-fn parallel_dir_bytes(path: &Path, depth: usize) -> u64 {
-    if depth >= 32 {
+fn should_skip_sizing_dir(name: &std::ffi::OsStr) -> bool {
+    let Some(s) = name.to_str() else {
+        return false;
+    };
+    #[cfg(target_os = "macos")]
+    {
+        matches!(s, "CloudStorage" | "Mobile Documents" | "Volumes" | "dev")
+    }
+    #[cfg(target_os = "windows")]
+    {
+        s.eq_ignore_ascii_case("System Volume Information")
+            || s.eq_ignore_ascii_case("$Recycle.Bin")
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        matches!(s, "proc" | "sys" | "dev")
+    }
+}
+
+fn parallel_dir_bytes(path: &Path, depth: usize, max_depth: usize) -> u64 {
+    if depth >= max_depth {
         return 0;
     }
     let Ok(entries) = fs::read_dir(path) else {
@@ -123,7 +121,9 @@ fn parallel_dir_bytes(path: &Path, depth: usize) -> u64 {
             continue;
         }
         if meta.is_dir() {
-            subdirs.push(p);
+            if !should_skip_sizing_dir(&entry.file_name()) {
+                subdirs.push(p);
+            }
         } else if meta.is_file() {
             local_bytes = local_bytes.saturating_add(meta.len());
         }
@@ -132,20 +132,51 @@ fn parallel_dir_bytes(path: &Path, depth: usize) -> u64 {
     if subdirs.is_empty() {
         local_bytes
     } else if subdirs.len() == 1 {
-        local_bytes.saturating_add(parallel_dir_bytes(&subdirs[0], depth + 1))
+        local_bytes.saturating_add(parallel_dir_bytes(&subdirs[0], depth + 1, max_depth))
     } else {
         let sub_total: u64 = subdirs
             .into_par_iter()
-            .map(|sub| parallel_dir_bytes(&sub, depth + 1))
+            .map(|sub| parallel_dir_bytes(&sub, depth + 1, max_depth))
             .sum();
         local_bytes.saturating_add(sub_total)
     }
 }
 
-/// Normalize a path by rebuilding components cleanly (strips redundant trailing slashes).
+/// Validate a user-supplied target directory before scanning.
+pub fn validate_scannable_dir(raw: &str) -> Result<PathBuf, String> {
+    let expanded = expand_path(raw);
+    if !expanded.exists() {
+        return Err(format!("Directory does not exist: {}", expanded.display()));
+    }
+    if !expanded.is_dir() {
+        return Err(format!("Path is not a directory: {}", expanded.display()));
+    }
+    if let Err(e) = fs::read_dir(&expanded) {
+        return Err(format!("Cannot read directory {}: {}", expanded.display(), e));
+    }
+    Ok(expanded)
+}
+
+/// Normalize a path by stripping Windows verbatim `\\?\` prefixes and rebuilding components cleanly.
 pub fn normalize_path(path: &Path) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    let cleaned_owned: PathBuf = {
+        let raw = path.to_string_lossy();
+        if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+            PathBuf::from(format!(r"\\{}", rest))
+        } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+            PathBuf::from(rest)
+        } else {
+            path.to_path_buf()
+        }
+    };
+    #[cfg(target_os = "windows")]
+    let target: &Path = &cleaned_owned;
+    #[cfg(not(target_os = "windows"))]
+    let target: &Path = path;
+
     let mut normalized = PathBuf::new();
-    for comp in path.components() {
+    for comp in target.components() {
         normalized.push(comp.as_os_str());
     }
     normalized
@@ -273,24 +304,32 @@ pub fn is_safe_to_delete(path_str: &str) -> bool {
     }
 
     // Also verify canonicalized parent path so a symlinked ancestor cannot redirect deletion
-    // into a protected system or user directory.
-    if let Some(canon) = canonicalize_parent_for_safety(&p) {
-        if !paths_equal(&canon, &p) && !is_normalized_path_safe(&canon) {
-            return false;
+    // into a protected system or user directory. Fail closed if an existing ancestor cannot be canonicalized.
+    match canonicalize_parent_for_safety(&p) {
+        Some(canon) => {
+            if !paths_equal(&canon, &p) && !is_normalized_path_safe(&canon) {
+                return false;
+            }
+        }
+        None => {
+            // If parent exists on disk yet canonicalize failed (e.g. unreadable/broken symlink chain), fail closed.
+            if p.parent().map(|par| par.exists()).unwrap_or(false) {
+                return false;
+            }
         }
     }
 
     true
 }
 
-/// Compare two paths using OS-appropriate case sensitivity (case-insensitive on Windows).
+/// Compare two paths using OS-appropriate case sensitivity (case-insensitive on Windows and macOS APFS).
 pub fn paths_equal(a: &Path, b: &Path) -> bool {
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     {
         a.to_string_lossy()
             .eq_ignore_ascii_case(&b.to_string_lossy())
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         a == b
     }
@@ -339,18 +378,20 @@ pub fn categorize_extension(ext: &str) -> String {
 /// Delete path by moving to Trash/Recycle Bin or direct removal.
 /// Never silently falls back to permanent deletion when `use_trash` is true.
 pub fn delete_path(path_str: &str, use_trash: bool) -> Result<(), String> {
-    if let Some(res) = platform::safety::try_handle_special_delete(path_str) {
+    let trimmed = path_str.trim();
+
+    if let Some(res) = platform::safety::try_handle_special_delete(trimmed) {
         return res;
     }
 
-    if !is_safe_to_delete(path_str) {
+    if !is_safe_to_delete(trimmed) {
         return Err(format!(
             "Safety guard: Refusing to delete protected path: {}",
-            path_str
+            trimmed
         ));
     }
 
-    let path = normalize_path(Path::new(path_str));
+    let path = normalize_path(Path::new(trimmed));
     if !path.exists() && !is_path_symlink_or_reparse(&path) {
         return Ok(());
     }
@@ -369,27 +410,45 @@ pub fn delete_path(path_str: &str, use_trash: bool) -> Result<(), String> {
 }
 
 /// Empty all entries inside a directory without deleting the directory itself.
+/// Falls back to elevated admin deletion if permission is denied on an allowlisted system cache.
 pub fn empty_dir_contents(dir: &Path) -> Result<(), String> {
-    let entries = fs::read_dir(dir).map_err(|e| format!("Cannot read directory: {}", e))?;
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e)
+            if is_permission_error(&e)
+                && platform::safety::is_admin_cleanable_system_cache(dir) =>
+        {
+            return platform::safety::delete_with_admin_privileges(dir);
+        }
+        Err(e) => return Err(format!("Cannot read directory: {}", e)),
+    };
+
     let mut errors: Vec<String> = Vec::new();
+    let mut had_permission_error = false;
 
     for entry in entries.flatten() {
         let p = entry.path();
-        let res = if is_path_symlink_or_reparse(&p) {
-            fs::remove_file(&p).or_else(|_| fs::remove_dir(&p))
-        } else if p.is_dir() {
-            fs::remove_dir_all(&p)
-        } else {
-            fs::remove_file(&p)
+        let res = match fs::symlink_metadata(&p) {
+            Ok(meta) if is_symlink_or_reparse(&meta) => {
+                fs::remove_file(&p).or_else(|_| fs::remove_dir(&p))
+            }
+            Ok(meta) if meta.is_dir() => fs::remove_dir_all(&p),
+            Ok(_) => fs::remove_file(&p),
+            Err(e) => Err(e),
         };
 
         if let Err(e) = res {
+            if is_permission_error(&e) {
+                had_permission_error = true;
+            }
             errors.push(format!("{}: {}", p.display(), e));
         }
     }
 
     if errors.is_empty() {
         Ok(())
+    } else if had_permission_error && platform::safety::is_admin_cleanable_system_cache(dir) {
+        platform::safety::delete_with_admin_privileges(dir)
     } else {
         Err(format!(
             "Failed to delete {} item(s): {}",
@@ -400,20 +459,19 @@ pub fn empty_dir_contents(dir: &Path) -> Result<(), String> {
 }
 
 fn direct_delete(path: &Path) -> Result<(), String> {
-    let res = if is_path_symlink_or_reparse(path) {
-        fs::remove_file(path).or_else(|_| fs::remove_dir(path))
-    } else if path.is_dir() {
-        fs::remove_dir_all(path)
-    } else {
-        fs::remove_file(path)
+    let res = match fs::symlink_metadata(path) {
+        Ok(meta) if is_symlink_or_reparse(&meta) => {
+            fs::remove_file(path).or_else(|_| fs::remove_dir(path))
+        }
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(e) => Err(e),
     };
 
     match res {
         Ok(()) => Ok(()),
         Err(e)
-            if (e.kind() == std::io::ErrorKind::PermissionDenied
-                || e.raw_os_error() == Some(1)
-                || e.raw_os_error() == Some(5))
+            if is_permission_error(&e)
                 && platform::safety::is_admin_cleanable_system_cache(path) =>
         {
             platform::safety::delete_with_admin_privileges(path)
@@ -454,6 +512,33 @@ mod tests {
             assert!(!is_safe_to_delete(
                 &home.join("Documents").to_string_lossy()
             ));
+            // Verify case-insensitive protection on macOS/Windows
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            {
+                assert!(!is_safe_to_delete(&home.join("desktop").to_string_lossy()));
+                assert!(!is_safe_to_delete(
+                    &format!("  {}  ", home.join("Desktop").to_string_lossy())
+                ));
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            assert!(!is_safe_to_delete("/system"));
+            assert!(!is_safe_to_delete("/library"));
+            assert!(!is_safe_to_delete("/applications"));
+            assert!(!is_safe_to_delete("/Library/Extensions/foo.kext"));
+        }
+    }
+
+    #[test]
+    fn test_is_permission_error_platform_specific() {
+        let perm = io::Error::new(io::ErrorKind::PermissionDenied, "denied");
+        assert!(is_permission_error(&perm));
+        #[cfg(unix)]
+        {
+            // EIO = 5 on Unix must NOT be misclassified as PermissionDenied
+            let eio = io::Error::from_raw_os_error(5);
+            assert!(!is_permission_error(&eio));
         }
     }
 }

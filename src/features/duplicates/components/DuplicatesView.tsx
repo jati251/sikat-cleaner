@@ -173,7 +173,7 @@ export const DuplicatesView: React.FC = () => {
         <ErrorBanner
           message={scanError ? String(scanError) : statusMessage!.text}
           variant={scanError ? "danger" : statusMessage!.variant}
-          onDismiss={() => setStatusMessage(null)}
+          onDismiss={scanError ? undefined : () => setStatusMessage(null)}
         />
       )}
 
@@ -228,7 +228,7 @@ export const DuplicatesView: React.FC = () => {
 
       {/* Groups List */}
       <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-        {isLoading || isRefetching ? (
+        {isLoading && !summary ? (
           <LoadingState
             title="Hashing for Duplicates"
             label="Grouping files by size and verifying SHA-256 fingerprints…"

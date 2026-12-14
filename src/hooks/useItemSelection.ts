@@ -17,11 +17,11 @@ export interface UseItemSelectionReturn {
   isAllSelected: boolean;
   selectedCount: number;
   totalSelectedBytes: number;
-  setSelectedIds: React.Dispatch<React.SetStateAction<string[]>>;
+  setSelectedIds: (next: React.SetStateAction<string[]>) => void;
 }
 
 /**
- * Reusable selection hook for multi-select checklists with O(1) Set lookups,
+ * Reusable selection hook for multi-select checklists with O(1) Set state,
  * automatic pruning of stale IDs when `items` changes, and byte sum calculations.
  */
 export function useItemSelection<T>({
@@ -29,28 +29,21 @@ export function useItemSelection<T>({
   getItemId,
   getItemBytes,
 }: UseItemSelectionOptions<T>): UseItemSelectionReturn {
-  const [rawSelectedIds, setSelectedIds] = React.useState<string[]>([]);
-  const getItemIdRef = React.useRef(getItemId);
-  const getItemBytesRef = React.useRef(getItemBytes);
-  getItemIdRef.current = getItemId;
-  getItemBytesRef.current = getItemBytes;
+  const [rawSelectedSet, setRawSelectedSet] = React.useState<Set<string>>(() => new Set());
 
   // Derive valid selection intersected with current `items` so stale/deleted IDs never leak
   const { selectedIds, selectedSet, totalSelectedBytes } = React.useMemo(() => {
-    const rawSet = new Set(rawSelectedIds);
     const validIds: string[] = [];
     const validSet = new Set<string>();
     let bytes = 0;
-    const readId = getItemIdRef.current;
-    const readBytes = getItemBytesRef.current;
 
     for (const item of items) {
-      const id = readId(item);
-      if (rawSet.has(id)) {
+      const id = getItemId(item);
+      if (rawSelectedSet.has(id)) {
         validIds.push(id);
         validSet.add(id);
-        if (readBytes) {
-          bytes += readBytes(item);
+        if (getItemBytes) {
+          bytes += getItemBytes(item);
         }
       }
     }
@@ -60,16 +53,29 @@ export function useItemSelection<T>({
       selectedSet: validSet,
       totalSelectedBytes: bytes,
     };
-  }, [items, rawSelectedIds]);
+  }, [items, rawSelectedSet, getItemId, getItemBytes]);
+
+  const setSelectedIds = React.useCallback((next: React.SetStateAction<string[]>) => {
+    setRawSelectedSet((prev) => {
+      const nextArr = typeof next === "function" ? next(Array.from(prev)) : next;
+      return new Set(nextArr);
+    });
+  }, []);
 
   const toggleItem = React.useCallback((id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setRawSelectedSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
   }, []);
 
   const toggleMany = React.useCallback((ids: string[], select: boolean) => {
-    setSelectedIds((prev) => {
+    setRawSelectedSet((prev) => {
       const next = new Set(prev);
       for (const id of ids) {
         if (select) {
@@ -78,17 +84,16 @@ export function useItemSelection<T>({
           next.delete(id);
         }
       }
-      return Array.from(next);
+      return next;
     });
   }, []);
 
   const selectAll = React.useCallback(() => {
-    const readId = getItemIdRef.current;
-    setSelectedIds(items.map((item) => readId(item)));
-  }, [items]);
+    setRawSelectedSet(new Set(items.map(getItemId)));
+  }, [items, getItemId]);
 
   const clearAll = React.useCallback(() => {
-    setSelectedIds([]);
+    setRawSelectedSet(new Set());
   }, []);
 
   const isSelected = React.useCallback(

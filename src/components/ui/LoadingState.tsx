@@ -47,7 +47,7 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
       </h3>
 
       <p className="text-[12.5px] text-white/50 max-w-md">
-        {activeStages[stageIdx]}
+        {activeStages[stageIdx % activeStages.length]}
       </p>
 
       <div className="w-full max-w-[240px] mt-2">

@@ -6,17 +6,40 @@ export const MEMORY_STATS_QUERY_KEY = ["memory-stats"] as const;
 export const DISK_STATS_QUERY_KEY = ["disk-stats"] as const;
 export const SYSTEM_MONITOR_QUERY_KEY = ["system-monitor"] as const;
 
-function adaptiveInterval(activeMs: number): number | false {
+export const TELEMETRY_HISTORY_LIMIT = 24;
+let cpuHistoryBuf: number[] = [];
+let ramHistoryBuf: number[] = [];
+
+function recordTelemetrySample(mem: MemoryStats) {
+  cpuHistoryBuf = [...cpuHistoryBuf.slice(-(TELEMETRY_HISTORY_LIMIT - 1)), mem.cpu_usage];
+  ramHistoryBuf = [...ramHistoryBuf.slice(-(TELEMETRY_HISTORY_LIMIT - 1)), mem.percentage_used];
+}
+
+export function getTelemetryHistory(): { cpu: number[]; ram: number[] } {
+  return { cpu: cpuHistoryBuf, ram: ramHistoryBuf };
+}
+
+/**
+ * Returns a slower polling interval when the window is unfocused.
+ * Never returns `false` on hidden visibility — TanStack Query's
+ * `refetchIntervalInBackground: false` pauses and resumes polling automatically.
+ */
+function adaptiveInterval(activeMs: number): number {
   if (typeof document === "undefined") return activeMs;
-  if (document.visibilityState === "hidden") return false;
   return document.hasFocus() ? activeMs : activeMs * 3;
 }
 
 export function useSystemMonitorQuery() {
+  const queryClient = useQueryClient();
+
   return useQuery({
     queryKey: SYSTEM_MONITOR_QUERY_KEY,
     queryFn: async () => {
-      return await safeInvoke<SystemMonitorSnapshot>("get_system_monitor");
+      const snapshot = await safeInvoke<SystemMonitorSnapshot>("get_system_monitor");
+      recordTelemetrySample(snapshot.memory);
+      // Keep shared memory-stats cache fresh so sidebar/footer stay in sync
+      queryClient.setQueryData(MEMORY_STATS_QUERY_KEY, snapshot.memory);
+      return snapshot;
     },
     refetchInterval: () => adaptiveInterval(2000),
     refetchIntervalInBackground: false,
@@ -40,7 +63,9 @@ export function useMemoryStatsQuery() {
   return useQuery({
     queryKey: MEMORY_STATS_QUERY_KEY,
     queryFn: async () => {
-      return await safeInvoke<MemoryStats>("get_memory_stats");
+      const stats = await safeInvoke<MemoryStats>("get_memory_stats");
+      recordTelemetrySample(stats);
+      return stats;
     },
     refetchInterval: () => adaptiveInterval(3000),
     refetchIntervalInBackground: false,
@@ -67,7 +92,9 @@ export function usePurgeMemoryMutation() {
       return await safeInvoke<MemoryStats>("purge_memory");
     },
     onSuccess: (updatedStats) => {
+      recordTelemetrySample(updatedStats);
       queryClient.setQueryData(MEMORY_STATS_QUERY_KEY, updatedStats);
+      queryClient.invalidateQueries({ queryKey: SYSTEM_MONITOR_QUERY_KEY });
     },
   });
 }

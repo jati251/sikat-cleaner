@@ -39,12 +39,12 @@ Sikat Cleaner automatically detects the host OS at compile time (Rust `#[cfg(tar
 
 | Feature Area | Universal Core (Both OS) | macOS Engine | Windows Engine |
 |---|---|---|---|
-| **Smart Care & System Junk** | Parallel Rayon scanner, size aggregator, safe deletion guards | `~/Library/Caches`, `/Library/Caches`, Crash/Diagnostic logs, macOS Trash, `.dmg`/`.pkg` | `%TEMP%`, `Windows\Temp`, `SoftwareDistribution`, DeliveryOptimization, DirectX/NVIDIA/AMD shaders, Recycle Bin, `.exe`/`.msi` |
-| **Dev Artifacts & Runtimes** | Workspace auto-detect (`node_modules`, `target`, `.next`, `dist`, `.venv`, `.gradle`), `nvm`/`fnm`/`rustup`/`sdkman`, `~/.cargo`, `~/.npm`, AI/MCP caches | Xcode `DerivedData`, Simulators, Homebrew, CocoaPods, `~/.zshrc` profiler | NuGet, Winget, Scoop, VS Code/Cursor/JetBrains AppData caches, `C:\CODE` workspaces, PowerShell `$PROFILE` profiler |
-| **Space Lens & Large Files** | `d3-hierarchy` bubble map, SHA-256 Duplicates, Large & Old files, Storage Overview | Macintosh HD `/` root, Full Disk Access checker, APFS hardlink dedup, Finder reveal | `C:\` & mounted drives, NTFS reparse-point/junction loop guard, File Explorer `/select,` reveal |
-| **App Uninstaller & Orphans** | App catalog, leftover sizing, 1-click Factory Reset, Orphan scanner | `/Applications` `.app` bundles + `Info.plist`, `~/Library` orphans | Registry Uninstall keys (`HKLM`/`HKCU`), native uninstaller + `%APPDATA%` / `%LOCALAPPDATA%` cleanup |
-| **Startup & Services** | Orphan detection, toggle & delete controls | `LaunchAgents`/`LaunchDaemons`, `brew services`, CoreAudio HAL / Helpers / Network Extensions | Registry `Run` + `StartupApproved`, Startup folders, developer Windows Services, 3rd-party Scheduled Tasks |
-| **Monitor, Optimize & Repair** | Live 2s CPU/RAM/Network telemetry, grouped Heavy Consumers, Bottleneck Doctor, data-driven Repair Center & X-Ray | `/usr/sbin/purge`, `dscacheutil`, QuickLook, `defaults` Lightweight Mode, Rosetta 2 audit, APFS Snapshots, LaunchServices, Spotlight, CoreAudio, Bluetooth | Win32 `EmptyWorkingSet`, `ipconfig /flushdns`, Thumbnail/Icon & FontCache, HKCU Lightweight Mode, WinSxS `DISM`, Windows Update cache, WSearch, Audiosrv, `bthserv` |
+| **Smart Care & System Junk** | Parallel Rayon directory sizer, hardlink-aware SHA-256 deduplication, case-insensitive & verbatim-path safety guards | `~/Library/Caches`, `/Library/Caches`, Crash/Diagnostic logs (with admin elevation), macOS Trash, `.dmg`/`.pkg` | `%TEMP%`, `Windows\Temp`, `SoftwareDistribution`, DeliveryOptimization, DirectX/NVIDIA/AMD shaders, native Win32 `SHQueryRecycleBinW`, `.exe`/`.msi` |
+| **Dev Artifacts & Runtimes** | Workspace auto-detect (`node_modules`, `target`, `.next`, `dist`, `.venv`, `.gradle`), `nvm`/`fnm`/`rustup`/`sdkman`, `~/.cargo`, `~/.npm`, AI/MCP caches | Xcode `DerivedData`, Simulators, Homebrew, CocoaPods, `~/.zshrc` profiler | NuGet, Winget, Scoop, VS Code/Cursor/JetBrains AppData caches, PowerShell `$PROFILE` profiler |
+| **Space Lens & Large Files** | `d3-hierarchy` bubble map (RAF-throttled resize), SHA-256 Duplicates, Large & Old files, Storage Overview | Macintosh HD `/` root, Full Disk Access checker, APFS hardlink dedup, Finder reveal | `C:\` & mounted drives, NTFS reparse-point/junction loop guard, File Explorer `/select,` reveal |
+| **App Uninstaller & Orphans** | App catalog, leftover sizing, 1-click Factory Reset, Orphan scanner | `/Applications` `.app` bundles (pure-Rust `plist` parsing + root-owned `.app` elevation), `~/Library` orphans | Registry Uninstall keys (`HKLM`/`HKCU`), UAC-aware `Start-Process` uninstaller (incl. `MsiExec /X`) + `%APPDATA%` / `%LOCALAPPDATA%` cleanup |
+| **Startup & Services** | Orphan detection, toggle & delete controls | `LaunchAgents`/`LaunchDaemons` (`gui/<uid>` & `system` domains), `brew services`, CoreAudio HAL / Helpers / Network Extensions | Registry `Run` + `StartupApproved`, Startup folders, developer Windows Services, 3rd-party Scheduled Tasks |
+| **Monitor, Optimize & Repair** | Live 2s CPU/RAM/Network telemetry (lock-free sorting, top-K selection), grouped Heavy Consumers, Bottleneck Doctor, data-driven Repair Center & X-Ray | `/usr/sbin/purge`, `dscacheutil`, QuickLook, macOS 14+ FontRegistry fallback, `defaults` Lightweight Mode, Rosetta 2 audit, APFS Snapshots, LaunchServices, Spotlight, CoreAudio, Bluetooth | Native Win32 `K32EmptyWorkingSet`, `ipconfig /flushdns`, Thumbnail/Icon & FontCache, HKCU Lightweight Mode, locale-independent WinSxS `DISM`, Windows Update cache, WSearch, Audiosrv, `bthserv` |
 | **Window & Shortcuts** | Midnight Sapphire dark UI | macOS overlay titlebar + native top Menu Bar (`⌘1..0`) | Clean frameless-menu dark window + `Ctrl+1..0`, `Ctrl+R`, `Ctrl+Shift+S` |
 
 ---
@@ -161,6 +161,12 @@ Push a semver tag (e.g., `git tag v0.3.0 && git push origin v0.3.0`) or trigger 
 Required repository secrets:
 - `TAURI_SIGNING_PRIVATE_KEY` (and optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`)
 - `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`
+
+---
+
+## 📋 Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for the full release history and detailed changes.
 
 ---
 

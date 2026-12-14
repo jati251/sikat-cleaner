@@ -54,23 +54,6 @@ export function useProjectBuildsQuery(
   });
 }
 
-export function useScanProjectArtifactsMutation() {
-  return useMutation({
-    mutationFn: async ({
-      rootPath,
-      artifactNames,
-    }: {
-      rootPath: string;
-      artifactNames: string[];
-    }) => {
-      return await safeInvoke<CleanItem[]>("scan_project_artifacts", {
-        rootPath,
-        artifactNames,
-      });
-    },
-  });
-}
-
 export function useRuntimeVersionsQuery(enabled: boolean = true) {
   return useQuery({
     queryKey: RUNTIME_VERSIONS_QUERY_KEY,

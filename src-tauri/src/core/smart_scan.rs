@@ -4,6 +4,7 @@ use crate::core::lens;
 use crate::core::scan_summary::build_summary;
 use crate::models::{CleanItem, CleanResult, ScanSummary};
 use crate::platform;
+use rayon::prelude::*;
 use std::collections::HashSet;
 
 pub fn run_smart_scan() -> ScanSummary {
@@ -24,20 +25,29 @@ pub fn run_smart_scan() -> ScanSummary {
 }
 
 pub fn clean_items(paths: Vec<String>, use_trash: bool) -> CleanResult {
+    let mut seen: HashSet<String> = HashSet::new();
+    let unique_paths: Vec<String> = paths
+        .into_iter()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty() && seen.insert(p.clone()))
+        .collect();
+
+    // Measure pre-delete sizes in parallel via Rayon before sequential deletion
+    let sized_paths: Vec<(String, u64, bool)> = unique_paths
+        .into_par_iter()
+        .map(|path_str| {
+            let is_virtual = platform::safety::is_virtual_clean_target(&path_str);
+            let before_size = platform::safety::virtual_target_size(&path_str)
+                .unwrap_or_else(|| get_path_size(&path_str));
+            (path_str, before_size, is_virtual)
+        })
+        .collect();
+
     let mut reclaimed_bytes: u64 = 0;
     let mut deleted_count: usize = 0;
     let mut failed_items: Vec<String> = Vec::new();
 
-    let mut seen: HashSet<String> = HashSet::new();
-
-    for path_str in paths {
-        if !seen.insert(path_str.clone()) {
-            continue;
-        }
-
-        let before_size = platform::safety::virtual_target_size(&path_str)
-            .unwrap_or_else(|| get_path_size(&path_str));
-        let is_virtual = platform::safety::is_virtual_clean_target(&path_str);
+    for (path_str, before_size, is_virtual) in sized_paths {
         match delete_path(&path_str, use_trash) {
             Ok(_) => {
                 let p = std::path::Path::new(&path_str);

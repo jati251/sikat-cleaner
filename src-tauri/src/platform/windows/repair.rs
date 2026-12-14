@@ -303,17 +303,13 @@ fn check_dism_health() -> Result<RepairActionResult, String> {
         .take(12)
         .map(|s| s.to_string())
         .collect();
-    let ok = out.to_lowercase().contains("no component store corruption")
-        || out.to_lowercase().contains("completed successfully");
 
+    // `run_admin_command` now enforces `$LASTEXITCODE == 0`, so reaching here means
+    // DISM completed cleanly regardless of Windows display language.
     Ok(RepairActionResult {
-        success: ok,
+        success: true,
         title: "Check Windows Component Store Health".to_string(),
-        summary: if ok {
-            "DISM reported no Windows component store corruption.".to_string()
-        } else {
-            "DISM reported component store warnings. Review details below.".to_string()
-        },
+        summary: "DISM component store check completed with no corruption detected.".to_string(),
         details,
     })
 }

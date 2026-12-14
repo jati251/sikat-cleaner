@@ -248,6 +248,36 @@ pub fn scan_applications() -> Vec<AppItem> {
     apps
 }
 
+fn split_windows_command_line(cmd: &str) -> (String, String) {
+    let trimmed = cmd.trim();
+    if let Some(rest) = trimmed.strip_prefix('"') {
+        if let Some(end_quote) = rest.find('"') {
+            return (
+                rest[..end_quote].trim().to_string(),
+                rest[end_quote + 1..].trim().to_string(),
+            );
+        }
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    for ext in [".exe", ".msi", ".bat", ".cmd"] {
+        if let Some(idx) = lower.find(ext) {
+            let split_at = idx + ext.len();
+            if split_at == trimmed.len()
+                || trimmed[split_at..].starts_with(char::is_whitespace)
+            {
+                return (
+                    trimmed[..split_at].trim().to_string(),
+                    trimmed[split_at..].trim().to_string(),
+                );
+            }
+        }
+    }
+    match trimmed.split_once(char::is_whitespace) {
+        Some((exe, args)) => (exe.trim().to_string(), args.trim().to_string()),
+        None => (trimmed.to_string(), String::new()),
+    }
+}
+
 pub fn uninstall_app(
     _app_path: &str,
     leftover_paths: &[String],
@@ -272,10 +302,30 @@ pub fn uninstall_app(
                 .to_string()
         })?;
 
-    // Launch the verified Windows uninstaller cleanly (preserving quoted paths)
-    use std::os::windows::process::CommandExt;
-    let status = silent_command("cmd.exe")
-        .raw_arg(format!("/C \"{}\"", verified_cmd))
+    // Split verified uninstall command into executable and arguments so UAC-requiring
+    // installers and MsiExec commands launch cleanly via ShellExecute (Start-Process).
+    let (exe_path, raw_args) = split_windows_command_line(verified_cmd);
+    let normalized_args = if exe_path.to_ascii_lowercase().contains("msiexec") {
+        raw_args.replacen("/I{", "/X{", 1).replacen("/i{", "/X{", 1)
+    } else {
+        raw_args
+    };
+
+    let ps_launch = if normalized_args.is_empty() {
+        format!(
+            "$p = Start-Process -FilePath {} -Wait -PassThru; exit $p.ExitCode",
+            crate::core::process::ps_quote(&exe_path)
+        )
+    } else {
+        format!(
+            "$p = Start-Process -FilePath {} -ArgumentList {} -Wait -PassThru; exit $p.ExitCode",
+            crate::core::process::ps_quote(&exe_path),
+            crate::core::process::ps_quote(&normalized_args)
+        )
+    };
+
+    let status = silent_command("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &ps_launch])
         .status()
         .map_err(|e| format!("Failed to launch Windows uninstaller: {}", e))?;
 

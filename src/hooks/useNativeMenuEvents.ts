@@ -30,13 +30,8 @@ export function useNativeMenuEvents() {
   const queryClient = useQueryClient();
   const setSection = useAppStore((s) => s.setSection);
   const setShowUpdaterModal = useAppStore((s) => s.setShowUpdaterModal);
-  const purgeMemory = usePurgeMemoryMutation();
-  const flushDns = useFlushDnsMutation();
-
-  const purgeRef = React.useRef(purgeMemory.mutate);
-  const flushRef = React.useRef(flushDns.mutate);
-  purgeRef.current = purgeMemory.mutate;
-  flushRef.current = flushDns.mutate;
+  const { mutate: purgeMemoryMutate } = usePurgeMemoryMutation();
+  const { mutate: flushDnsMutate } = useFlushDnsMutation();
 
   React.useEffect(() => {
     let active = true;
@@ -58,13 +53,14 @@ export function useNativeMenuEvents() {
             void queryClient.invalidateQueries();
           }),
           listen("menu:run-smart-scan", () => {
+            setSection("smart-scan");
             void queryClient.refetchQueries({ queryKey: ["smart-scan"] });
           }),
           listen("menu:purge-ram", () => {
-            purgeRef.current();
+            purgeMemoryMutate();
           }),
           listen("menu:flush-dns", () => {
-            flushRef.current();
+            flushDnsMutate();
           }),
         ]);
 
@@ -88,5 +84,5 @@ export function useNativeMenuEvents() {
         unlisten();
       }
     };
-  }, [queryClient, setSection, setShowUpdaterModal]);
+  }, [queryClient, setSection, setShowUpdaterModal, purgeMemoryMutate, flushDnsMutate]);
 }

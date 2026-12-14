@@ -1,9 +1,6 @@
 use crate::core::fs_utils::{
-    categorize_extension, expand_path, fast_dir_bytes, is_path_symlink_or_reparse,
-    is_safe_to_delete,
+    categorize_extension, expand_path, fast_dir_bytes, is_safe_to_delete, is_symlink_or_reparse,
 };
-#[cfg(target_os = "windows")]
-use crate::core::fs_utils::is_symlink_or_reparse;
 use crate::core::system_monitor::get_disk_stats;
 use crate::models::{LargeFileItem, StorageBucket, StorageOverview};
 use crate::platform;
@@ -71,7 +68,10 @@ pub fn scan_large_files(
                 if let Ok(entries) = fs::read_dir(&home) {
                     for entry in entries.flatten() {
                         let p = entry.path();
-                        if is_path_symlink_or_reparse(&p) || !p.is_dir() {
+                        let Ok(meta) = fs::symlink_metadata(&p) else {
+                            continue;
+                        };
+                        if is_symlink_or_reparse(&meta) || !meta.is_dir() {
                             continue;
                         }
                         let name = entry.file_name().to_string_lossy().to_string();
@@ -256,7 +256,10 @@ pub fn scan_storage_overview() -> StorageOverview {
         if let Ok(entries) = fs::read_dir(&home) {
             for entry in entries.flatten() {
                 let p = entry.path();
-                if is_path_symlink_or_reparse(&p) || !p.is_dir() {
+                let Ok(meta) = fs::symlink_metadata(&p) else {
+                    continue;
+                };
+                if is_symlink_or_reparse(&meta) || !meta.is_dir() {
                     continue;
                 }
                 let name = entry.file_name().to_string_lossy().to_string();

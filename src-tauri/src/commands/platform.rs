@@ -8,8 +8,8 @@ pub fn get_platform_info() -> PlatformInfo {
 }
 
 #[tauri::command]
-pub fn reveal_in_file_manager(path: String) -> Result<(), String> {
-    platform::system_info::reveal_in_file_manager(&path)
+pub async fn reveal_in_file_manager(path: String) -> Result<(), String> {
+    run_blocking(move || platform::system_info::reveal_in_file_manager(&path)).await?
 }
 
 #[tauri::command]
@@ -18,11 +18,11 @@ pub async fn check_full_disk_access() -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn open_full_disk_access_settings() -> Result<(), String> {
-    platform::system_info::open_full_disk_access_settings()
+pub async fn open_full_disk_access_settings() -> Result<(), String> {
+    run_blocking(platform::system_info::open_full_disk_access_settings).await?
 }
 
 #[tauri::command]
-pub fn open_system_settings_pane(pane: String) -> Result<(), String> {
-    platform::system_info::open_system_settings_pane(&pane)
+pub async fn open_system_settings_pane(pane: String) -> Result<(), String> {
+    run_blocking(move || platform::system_info::open_system_settings_pane(&pane)).await?
 }

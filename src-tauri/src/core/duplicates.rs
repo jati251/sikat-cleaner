@@ -1,12 +1,16 @@
-use crate::core::fs_utils::{categorize_extension, expand_path, is_safe_to_delete};
+use crate::core::fs_utils::{
+    categorize_extension, is_safe_to_delete, validate_scannable_dir,
+};
 #[cfg(target_os = "windows")]
 use crate::core::fs_utils::is_symlink_or_reparse;
 use crate::models::{DuplicateFile, DuplicateGroup, DuplicateScanSummary};
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{BufReader, Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom};
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt as UnixMetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
@@ -17,6 +21,8 @@ struct FileEntry {
     path: PathBuf,
     size: u64,
     modified: i64,
+    #[cfg(unix)]
+    dev_ino: (u64, u64),
 }
 
 fn read_up_to(file: &mut File, buf: &mut [u8]) -> std::io::Result<usize> {
@@ -55,17 +61,17 @@ fn hash_file_partial(path: &Path, file_size: u64) -> Option<[u8; 32]> {
 }
 
 fn hash_file_full(path: &Path) -> Option<String> {
-    let file = File::open(path).ok()?;
-    let mut reader = BufReader::with_capacity(64 * 1024, file);
+    let mut file = File::open(path).ok()?;
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
 
     loop {
-        let n = reader.read(&mut buf).ok()?;
-        if n == 0 {
-            break;
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
         }
-        hasher.update(&buf[..n]);
     }
 
     let digest = hasher.finalize();
@@ -78,28 +84,18 @@ fn hash_file_full(path: &Path) -> Option<String> {
 }
 
 /// Fast 3-stage duplicate file finder:
-/// 1) Group files by exact byte size
+/// 1) Group files by exact byte size (deduplicating hardlinks on Unix)
 /// 2) Partial 4KB SHA-256 filter in parallel
 /// 3) Full SHA-256 verification in parallel
 pub fn scan_duplicates(
     target_dir: Option<String>,
     min_size_mb: Option<u64>,
 ) -> Result<DuplicateScanSummary, String> {
-    let min_bytes = min_size_mb.unwrap_or(1).max(1).saturating_mul(1_000_000);
+    let min_bytes = min_size_mb.unwrap_or(1).max(1).saturating_mul(1024 * 1024);
 
     let base_paths: Vec<PathBuf> = if let Some(custom) = target_dir.filter(|s| !s.trim().is_empty())
     {
-        let expanded = expand_path(custom);
-        if !expanded.exists() {
-            return Err(format!("Directory does not exist: {}", expanded.display()));
-        }
-        if !expanded.is_dir() {
-            return Err(format!("Path is not a directory: {}", expanded.display()));
-        }
-        if let Err(e) = std::fs::read_dir(&expanded) {
-            return Err(format!("Cannot read directory {}: {}", expanded.display(), e));
-        }
-        vec![expanded]
+        vec![validate_scannable_dir(&custom)?]
     } else if let Some(home) = dirs::home_dir() {
         vec![
             home.join("Downloads"),
@@ -155,6 +151,8 @@ pub fn scan_duplicates(
                                 path: entry.path().to_path_buf(),
                                 size,
                                 modified,
+                                #[cfg(unix)]
+                                dev_ino: (meta.dev(), meta.ino()),
                             });
                         }
                     }
@@ -165,7 +163,14 @@ pub fn scan_duplicates(
         .collect();
 
     let mut by_size: HashMap<u64, Vec<FileEntry>> = HashMap::new();
+    #[cfg(unix)]
+    let mut seen_inodes: HashSet<(u64, u64)> = HashSet::with_capacity(entries.len());
     for e in entries {
+        #[cfg(unix)]
+        if !seen_inodes.insert(e.dev_ino) {
+            // Hardlink to an already-seen inode; deleting it frees 0 bytes.
+            continue;
+        }
         by_size.entry(e.size).or_default().push(e);
     }
 

@@ -110,19 +110,23 @@ export const AppManagerView: React.FC = () => {
 
   // Orphaned Leftovers (Pearcleaner) selection
   const orphanItems = React.useMemo(() => orphanSummary?.items ?? [], [orphanSummary]);
+  const orphanCategories = React.useMemo(
+    () => buildCategoryTabs(orphanItems),
+    [orphanItems]
+  );
+  const effectiveOrphanCategory =
+    orphanCategory === "all" || orphanCategories.some((c) => c.id === orphanCategory)
+      ? orphanCategory
+      : "all";
+
   const filteredOrphans = React.useMemo(() => {
-    if (orphanCategory === "all") return orphanItems;
-    return orphanItems.filter((i) => i.category === orphanCategory);
-  }, [orphanItems, orphanCategory]);
+    if (effectiveOrphanCategory === "all") return orphanItems;
+    return orphanItems.filter((i) => i.category === effectiveOrphanCategory);
+  }, [orphanItems, effectiveOrphanCategory]);
 
   const filteredOrphanBytes = React.useMemo(
     () => filteredOrphans.reduce((acc, i) => acc + i.size_bytes, 0),
     [filteredOrphans]
-  );
-
-  const orphanCategories = React.useMemo(
-    () => buildCategoryTabs(orphanItems),
-    [orphanItems]
   );
 
   const {
@@ -464,12 +468,12 @@ export const AppManagerView: React.FC = () => {
 
           <CategoryTabs
             tabs={orphanCategories}
-            activeTab={orphanCategory}
+            activeTab={effectiveOrphanCategory}
             onChange={setOrphanCategory}
           />
 
           <div className="flex-1 overflow-y-auto mac-scroll pb-2">
-            {isOrphansLoading || isOrphansRefetching ? (
+            {isOrphansLoading && !orphanSummary ? (
               <LoadingState
                 title="Scanning Orphaned Leftovers"
                 label={

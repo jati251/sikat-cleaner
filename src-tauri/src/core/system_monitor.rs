@@ -130,8 +130,11 @@ pub fn get_system_monitor() -> SystemMonitorSnapshot {
     let os_version = state.os_version.clone();
     let host_name = state.host_name.clone();
 
-    let mut procs: Vec<ProcessInfo> = Vec::new();
-    let mut app_groups: HashMap<String, AppResourceUsage> = HashMap::new();
+    let proc_count = state.sys.processes().len();
+    let mut procs: Vec<ProcessInfo> = Vec::with_capacity(proc_count);
+    // Track (AppResourceUsage, has_non_helper_primary) for deterministic primary_pid selection
+    let mut app_groups: HashMap<String, (AppResourceUsage, bool)> =
+        HashMap::with_capacity(proc_count / 3 + 16);
 
     for (pid, proc_item) in state.sys.processes() {
         let pid_u32 = pid.as_u32();
@@ -141,23 +144,36 @@ pub fn get_system_monitor() -> SystemMonitorSnapshot {
         let is_protected = is_protected_process(pid_u32, &name);
 
         let group_name = platform::system_info::resolve_process_app_group(proc_item.exe(), &name);
+        let lower_name = name.to_lowercase();
+        let is_primary_candidate =
+            !lower_name.contains("helper") && !lower_name.contains("renderer");
 
-        let entry = app_groups
-            .entry(group_name.clone())
-            .or_insert_with(|| AppResourceUsage {
-                app_name: group_name,
-                process_count: 0,
-                memory_bytes: 0,
-                cpu_usage: 0.0,
-                primary_pid: pid_u32,
-                is_protected,
+        let (entry, has_primary) =
+            app_groups.entry(group_name.clone()).or_insert_with(|| {
+                (
+                    AppResourceUsage {
+                        app_name: group_name,
+                        process_count: 0,
+                        memory_bytes: 0,
+                        cpu_usage: 0.0,
+                        primary_pid: pid_u32,
+                        is_protected,
+                    },
+                    is_primary_candidate,
+                )
             });
         entry.process_count += 1;
         entry.memory_bytes = entry.memory_bytes.saturating_add(mem);
         entry.cpu_usage += cpu;
         entry.is_protected = entry.is_protected || is_protected;
-        let lower_name = name.to_lowercase();
-        if !lower_name.contains("helper") && !lower_name.contains("renderer") {
+
+        // Deterministic primary_pid: prefer lowest-PID non-helper process; fall back to lowest PID overall
+        if is_primary_candidate {
+            if !*has_primary || pid_u32 < entry.primary_pid {
+                entry.primary_pid = pid_u32;
+                *has_primary = true;
+            }
+        } else if !*has_primary && pid_u32 < entry.primary_pid {
             entry.primary_pid = pid_u32;
         }
 
@@ -170,12 +186,21 @@ pub fn get_system_monitor() -> SystemMonitorSnapshot {
         });
     }
 
-    procs.sort_by_key(|p| std::cmp::Reverse(p.memory_bytes));
-    procs.truncate(25);
+    // Release the global monitor lock before sorting and truncating
+    drop(state);
 
-    let mut top_apps: Vec<AppResourceUsage> = app_groups.into_values().collect();
+    if procs.len() > 25 {
+        procs.select_nth_unstable_by_key(25, |p| std::cmp::Reverse(p.memory_bytes));
+        procs.truncate(25);
+    }
+    procs.sort_by_key(|p| std::cmp::Reverse(p.memory_bytes));
+
+    let mut top_apps: Vec<AppResourceUsage> = app_groups.into_values().map(|(a, _)| a).collect();
+    if top_apps.len() > 20 {
+        top_apps.select_nth_unstable_by_key(20, |a| std::cmp::Reverse(a.memory_bytes));
+        top_apps.truncate(20);
+    }
     top_apps.sort_by_key(|a| std::cmp::Reverse(a.memory_bytes));
-    top_apps.truncate(20);
 
     SystemMonitorSnapshot {
         memory,

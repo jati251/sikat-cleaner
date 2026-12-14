@@ -10,17 +10,32 @@ pub fn is_virtual_clean_target(path_str: &str) -> bool {
     path_str.trim().eq_ignore_ascii_case(RECYCLE_BIN_SENTINEL)
 }
 
+#[repr(C)]
+struct ShQueryRbInfo {
+    cb_size: u32,
+    i64_size: i64,
+    i64_num_items: i64,
+}
+
+#[link(name = "shell32")]
+extern "system" {
+    fn SHQueryRecycleBinW(psz_root_path: *const u16, p_sh_query_rb_info: *mut ShQueryRbInfo)
+        -> i32;
+}
+
+/// Query total Recycle Bin size across all drives natively via Win32 `SHQueryRecycleBinW`
+/// (accurately includes deleted directories in <1ms without spawning PowerShell).
 pub fn query_recycle_bin_size() -> u64 {
-    let script = r#"$shell = New-Object -ComObject Shell.Application; $bin = $shell.NameSpace(0x0a); if ($null -eq $bin) { 0; exit 0 }; $sum = 0L; foreach ($item in $bin.Items()) { try { $sum += [int64]$item.Size } catch {} }; Write-Output $sum"#;
-    match silent_command("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .output()
-    {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
-            .trim()
-            .parse::<u64>()
-            .unwrap_or(0),
-        _ => 0,
+    let mut info = ShQueryRbInfo {
+        cb_size: std::mem::size_of::<ShQueryRbInfo>() as u32,
+        i64_size: 0,
+        i64_num_items: 0,
+    };
+    let hr = unsafe { SHQueryRecycleBinW(std::ptr::null(), &mut info) };
+    if hr == 0 && info.i64_size > 0 {
+        info.i64_size as u64
+    } else {
+        0
     }
 }
 
@@ -115,20 +130,42 @@ pub fn is_os_safe_to_delete(p: &Path) -> bool {
         return false;
     }
 
-    // Disallow top-level system directories
+    // Disallow top-level system directories and critical Windows files
     let forbidden_exact = [
         drive.clone(),
         format!("{}\\users", drive),
+        format!("{}\\users\\public", drive),
+        format!("{}\\users\\default", drive),
         format!("{}\\program files", drive),
         format!("{}\\program files (x86)", drive),
         format!("{}\\programdata", drive),
         format!("{}\\recovery", drive),
         format!("{}\\perflogs", drive),
+        format!("{}\\boot", drive),
+        format!("{}\\efi", drive),
         format!("{}\\$recycle.bin", drive),
         format!("{}\\system volume information", drive),
+        format!("{}\\pagefile.sys", drive),
+        format!("{}\\hiberfil.sys", drive),
+        format!("{}\\swapfile.sys", drive),
     ];
 
     if forbidden_exact.iter().any(|e| lower == *e) {
+        return false;
+    }
+
+    let forbidden_prefixes = [
+        format!("{}\\boot\\", drive),
+        format!("{}\\efi\\", drive),
+        format!("{}\\recovery\\", drive),
+        format!("{}\\program files\\windows defender", drive),
+        format!("{}\\programdata\\microsoft\\windows defender", drive),
+    ];
+
+    if forbidden_prefixes
+        .iter()
+        .any(|p| lower == p.trim_end_matches('\\') || lower.starts_with(p.as_str()))
+    {
         return false;
     }
 
@@ -240,7 +277,7 @@ pub fn run_admin_command(ps_script: &str) -> Result<String, String> {
     let err_file: PathBuf = tmp_dir.join(format!("sikat_elevated_{}_{}_{}.err", pid, stamp, seq));
 
     let wrapped = format!(
-        "$ErrorActionPreference = 'Stop'\ntry {{\n  $res = & {{\n{}\n  }} 2>&1 | Out-String\n  Set-Content -Path {} -Value $res -Encoding UTF8\n}} catch {{\n  Set-Content -Path {} -Value $_.Exception.Message -Encoding UTF8\n  exit 1\n}}\n",
+        "$ErrorActionPreference = 'Stop'\n$utf8NoBom = [System.Text.UTF8Encoding]::new($false)\ntry {{\n  $global:LASTEXITCODE = 0\n  $res = & {{\n{}\n  }} 2>&1 | Out-String\n  if ($global:LASTEXITCODE -and $global:LASTEXITCODE -ne 0) {{ throw \"Command failed with exit code $global:LASTEXITCODE: $res\" }}\n  [System.IO.File]::WriteAllText({}, $res, $utf8NoBom)\n}} catch {{\n  [System.IO.File]::WriteAllText({}, $_.Exception.Message, $utf8NoBom)\n  exit 1\n}}\n",
         ps_script,
         ps_quote(&out_file.to_string_lossy()),
         ps_quote(&err_file.to_string_lossy()),
@@ -248,7 +285,7 @@ pub fn run_admin_command(ps_script: &str) -> Result<String, String> {
     let encoded = encode_powershell_utf16le_base64(&wrapped);
 
     let launcher = format!(
-        "$p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-EncodedCommand',{}) -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode",
+        "try {{ $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-EncodedCommand',{}) -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode }} catch [System.ComponentModel.Win32Exception] {{ if ($_.Exception.NativeErrorCode -eq 1223) {{ exit 1223 }}; [Console]::Error.WriteLine($_.Exception.Message); exit 1 }} catch {{ if ($_.Exception.InnerException -and $_.Exception.InnerException.NativeErrorCode -eq 1223) {{ exit 1223 }}; [Console]::Error.WriteLine($_.Exception.Message); exit 1 }}",
         ps_quote(&encoded)
     );
 
@@ -256,8 +293,14 @@ pub fn run_admin_command(ps_script: &str) -> Result<String, String> {
         .args(["-NoProfile", "-NonInteractive", "-Command", &launcher])
         .output();
 
-    let stdout_text = fs::read_to_string(&out_file).unwrap_or_default();
-    let stderr_text = fs::read_to_string(&err_file).unwrap_or_default();
+    let stdout_text = fs::read_to_string(&out_file)
+        .unwrap_or_default()
+        .trim_start_matches('\u{feff}')
+        .to_string();
+    let stderr_text = fs::read_to_string(&err_file)
+        .unwrap_or_default()
+        .trim_start_matches('\u{feff}')
+        .to_string();
     let _ = fs::remove_file(&out_file);
     let _ = fs::remove_file(&err_file);
 
@@ -266,7 +309,8 @@ pub fn run_admin_command(ps_script: &str) -> Result<String, String> {
         Ok(stdout_text.trim().to_string())
     } else {
         let launch_err = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        if launch_err.to_lowercase().contains("canceled by the user")
+        if output.status.code() == Some(1223)
+            || launch_err.to_lowercase().contains("canceled by the user")
             || launch_err.contains("1223")
         {
             Err("Administrator authorization (UAC) was canceled.".to_string())

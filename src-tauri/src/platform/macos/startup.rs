@@ -246,10 +246,26 @@ pub fn toggle_startup_item(path_str: &str, enable: bool) -> Result<(), String> {
             }
             if let Err(e) = fs::rename(&path, new_path) {
                 if !is_user && e.kind() == std::io::ErrorKind::PermissionDenied {
+                    let is_system_daemon = path.starts_with("/Library/LaunchDaemons");
+                    let bootstrap_cmd = if is_system_daemon {
+                        format!(
+                            "; /bin/launchctl bootstrap system {} 2>/dev/null || true",
+                            shell_quote(new_path)
+                        )
+                    } else if let Some(uid) = current_uid() {
+                        format!(
+                            "; /bin/launchctl bootstrap gui/{} {} 2>/dev/null || true",
+                            uid,
+                            shell_quote(new_path)
+                        )
+                    } else {
+                        String::new()
+                    };
                     run_admin_command(&format!(
-                        "/bin/mv {} {}",
+                        "/bin/mv {} {}{}",
                         shell_quote(path_str),
-                        shell_quote(new_path)
+                        shell_quote(new_path),
+                        bootstrap_cmd
                     ))?;
                 } else {
                     return Err(e.to_string());
@@ -272,8 +288,16 @@ pub fn toggle_startup_item(path_str: &str, enable: bool) -> Result<(), String> {
         }
         if let Err(e) = fs::rename(&path, &new_path) {
             if !is_user && e.kind() == std::io::ErrorKind::PermissionDenied {
+                let domain = if path.starts_with("/Library/LaunchDaemons") {
+                    "system".to_string()
+                } else if let Some(uid) = current_uid() {
+                    format!("gui/{}", uid)
+                } else {
+                    "system".to_string()
+                };
                 run_admin_command(&format!(
-                    "/bin/launchctl bootout system {} 2>/dev/null || true; /bin/mv {} {}",
+                    "/bin/launchctl bootout {} {} 2>/dev/null || true; /bin/mv {} {}",
+                    domain,
                     shell_quote(path_str),
                     shell_quote(path_str),
                     shell_quote(&new_path)
@@ -566,14 +590,20 @@ pub fn scan_background_extensions() -> Vec<BackgroundExtensionItem> {
             let text = String::from_utf8_lossy(&out.stdout);
             for raw_line in text.lines() {
                 let line = raw_line.trim();
-                if !line.starts_with('*') {
+                // Skip header/divider lines; extension rows contain a bracketed state like `[activated enabled]`
+                if !line.contains('[') || line.starts_with("enabled") || line.starts_with("---") {
                     continue;
                 }
-                let cols: Vec<&str> = line.split_whitespace().collect();
-                if cols.len() < 5 {
+                // Strip leading `*` flag markers (active/enabled) before splitting columns:
+                // Format: [* [*]] <teamID> <bundleID> (<version>) <name> [<state>]
+                let cols: Vec<&str> = line
+                    .split_whitespace()
+                    .skip_while(|t| *t == "*")
+                    .collect();
+                if cols.len() < 3 || !cols[1].contains('.') {
                     continue;
                 }
-                let bundle_id = cols[3].to_string();
+                let bundle_id = cols[1].to_string();
                 let state = line
                     .rfind('[')
                     .map(|idx| {

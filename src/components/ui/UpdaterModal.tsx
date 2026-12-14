@@ -27,6 +27,7 @@ export const UpdaterModal: React.FC<UpdaterModalProps> = ({
     isChecking,
     checkError,
     recheck,
+    resetDownloadState,
     downloadUpdate,
     isDownloading,
     downloadError,
@@ -36,6 +37,13 @@ export const UpdaterModal: React.FC<UpdaterModalProps> = ({
     isRelaunching,
   } = useAppUpdate({ enabled: isOpen });
 
+  const handleClose = React.useCallback(() => {
+    if (!isDownloading && !isRelaunching) {
+      resetDownloadState();
+    }
+    onClose();
+  }, [isDownloading, isRelaunching, resetDownloadState, onClose]);
+
   const progressPercent =
     downloadProgress.total > 0
       ? (downloadProgress.downloaded / downloadProgress.total) * 100
@@ -44,7 +52,7 @@ export const UpdaterModal: React.FC<UpdaterModalProps> = ({
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       title="Software Update"
       preventClose={isDownloading || isRelaunching}
     >

@@ -1,5 +1,5 @@
 use crate::core::fs_utils::{
-    expand_path, get_path_size, is_safe_to_delete, is_symlink_or_reparse,
+    get_path_size, is_safe_to_delete, is_symlink_or_reparse, validate_scannable_dir,
 };
 use crate::core::process::silent_command;
 use crate::core::scan_summary::{build_summary, empty_summary};
@@ -387,6 +387,20 @@ pub fn scan_runtime_versions() -> Vec<RuntimeVersionItem> {
                 if let Some(ref ver) = active_node_cli {
                     active.insert(ver.clone());
                 }
+                // Inspect fnm aliases/default symlink (works even when macOS GUI lacks node in PATH)
+                if let Some(fnm_root) = fnm_dir.parent() {
+                    let default_alias = fnm_root.join("aliases").join("default");
+                    if let Ok(target) = fs::canonicalize(&default_alias) {
+                        for comp in target.components() {
+                            let s = comp.as_os_str().to_string_lossy();
+                            if s.starts_with('v')
+                                && s.chars().nth(1).map(|c| c.is_ascii_digit()).unwrap_or(false)
+                            {
+                                active.insert(s.to_string());
+                            }
+                        }
+                    }
+                }
                 versions.extend(scan_node_version_dir(&fnm_dir, "fnm", &active));
             }
         }
@@ -427,7 +441,7 @@ pub fn scan_runtime_versions() -> Vec<RuntimeVersionItem> {
                     }
                     let is_active = default_toolchain
                         .as_deref()
-                        .map(|d| d == name || name.starts_with(d))
+                        .map(|d| d == name || name.starts_with(&format!("{}-", d)))
                         .unwrap_or(false);
                     Some(RuntimeVersionItem {
                         id: format!("runtime-rustup-{}", name),
@@ -627,16 +641,7 @@ pub fn scan_project_artifacts(
     root_path: &str,
     artifact_names: &[String],
 ) -> Result<Vec<CleanItem>, String> {
-    let root = expand_path(root_path);
-    if !root.exists() {
-        return Err(format!("Directory does not exist: {}", root.display()));
-    }
-    if !root.is_dir() {
-        return Err(format!("Path is not a directory: {}", root.display()));
-    }
-    if let Err(e) = fs::read_dir(&root) {
-        return Err(format!("Cannot read directory {}: {}", root.display(), e));
-    }
+    let root = validate_scannable_dir(root_path)?;
 
     let targets: Vec<&str> = if artifact_names.is_empty() {
         vec!["node_modules", "target", ".next", "build", "dist"]

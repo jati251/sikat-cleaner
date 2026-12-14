@@ -31,11 +31,16 @@ export const PrivacyView: React.FC = () => {
   } | null>(null);
 
   const items = React.useMemo(() => summary?.items ?? [], [summary]);
+  const categories = React.useMemo(() => buildCategoryTabs(items), [items]);
+  const effectiveCategory =
+    activeCategory === "all" || categories.some((c) => c.id === activeCategory)
+      ? activeCategory
+      : "all";
 
   const filteredItems = React.useMemo(() => {
-    if (activeCategory === "all") return items;
-    return items.filter((i) => i.category === activeCategory);
-  }, [items, activeCategory]);
+    if (effectiveCategory === "all") return items;
+    return items.filter((i) => i.category === effectiveCategory);
+  }, [items, effectiveCategory]);
 
   const filteredTotalBytes = React.useMemo(
     () => filteredItems.reduce((acc, i) => acc + i.size_bytes, 0),
@@ -55,8 +60,6 @@ export const PrivacyView: React.FC = () => {
     getItemId: (i) => i.id,
     getItemBytes: (i) => i.size_bytes,
   });
-
-  const categories = React.useMemo(() => buildCategoryTabs(items), [items]);
 
   const handleConfirmClean = async () => {
     const selectedPaths = filteredItems
@@ -151,12 +154,12 @@ export const PrivacyView: React.FC = () => {
 
       <CategoryTabs
         tabs={categories}
-        activeTab={activeCategory}
+        activeTab={effectiveCategory}
         onChange={setActiveCategory}
       />
 
       <div className="flex-1 overflow-y-auto pr-1">
-        {isLoading || isRefetching ? (
+        {isLoading && !summary ? (
           <LoadingState
             title="Scanning Privacy Traces"
             label={`Inspecting browser profiles and ${platform.os_label} recent activity lists…`}

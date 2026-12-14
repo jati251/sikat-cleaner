@@ -1,6 +1,6 @@
 [package]
 name = "tauri-app"
-version = "0.3.3"
+version = "0.3.4"
 description = "Cross-platform native system cleaner, storage analyzer, and optimizer for macOS and Windows"
 authors = ["jati251"]
 edition = "2021"
@@ -26,6 +26,9 @@ sha2 = "0.10"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+plist = "1"
+
 # Slim & fast release binary profile
 [profile.release]
 codegen-units = 1
@@ -33,3 +36,7 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Keep SHA-256 hashing fully optimized for duplicate scanning
+[profile.release.package.sha2]
+opt-level = 3

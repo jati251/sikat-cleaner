@@ -1,5 +1,6 @@
 use crate::core::fs_utils::{
-    categorize_extension, expand_path, is_safe_to_delete, is_symlink_or_reparse, paths_equal,
+    categorize_extension, expand_path, is_permission_error, is_safe_to_delete,
+    is_symlink_or_reparse, paths_equal,
 };
 use crate::core::system_monitor::get_disk_stats;
 use crate::models::{LensFolderResponse, LensNode};
@@ -301,9 +302,7 @@ pub fn scan_folder_lens(
     let read_entries = match fs::read_dir(&path) {
         Ok(entries) => entries,
         Err(e) => {
-            let is_permission = e.kind() == std::io::ErrorKind::PermissionDenied
-                || e.raw_os_error() == Some(1)
-                || e.raw_os_error() == Some(5);
+            let is_permission = is_permission_error(&e);
 
             return Ok(LensFolderResponse {
                 current_path: current_path_str,

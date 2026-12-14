@@ -14,9 +14,28 @@ pub fn try_handle_special_delete(_path_str: &str) -> Option<Result<(), String>> 
     None
 }
 
+fn lower_path_str(p: &Path) -> String {
+    let s = p.to_string_lossy().to_ascii_lowercase();
+    if s.len() > 1 {
+        s.trim_end_matches('/').to_string()
+    } else {
+        s
+    }
+}
+
+fn matches_prefix_ci(lower: &str, prefix_lower: &str) -> bool {
+    lower == prefix_lower
+        || lower
+            .strip_prefix(prefix_lower)
+            .map(|rest| rest.starts_with('/'))
+            .unwrap_or(false)
+}
+
 pub fn is_os_safe_to_delete(p: &Path) -> bool {
-    let forbidden_prefixes = [
-        "/System",
+    let lower = lower_path_str(p);
+
+    const FORBIDDEN_PREFIXES: &[&str] = &[
+        "/system",
         "/bin",
         "/sbin",
         "/usr",
@@ -24,28 +43,41 @@ pub fn is_os_safe_to_delete(p: &Path) -> bool {
         "/etc",
         "/private/etc",
         "/private/var/db",
+        "/private/var/vm",
+        "/private/var/root",
+        "/library/extensions",
+        "/library/frameworks",
+        "/library/systemextensions",
+        "/library/apple",
+        "/library/keychains",
     ];
 
-    for prefix in forbidden_prefixes {
-        let prefix_path = Path::new(prefix);
-        if p == prefix_path || p.starts_with(prefix_path) {
+    for prefix in FORBIDDEN_PREFIXES {
+        if matches_prefix_ci(&lower, prefix) {
             return false;
         }
     }
 
-    let forbidden_exact = [
+    const FORBIDDEN_EXACT: &[&str] = &[
         "/",
-        "/Library",
-        "/Applications",
-        "/Users",
-        "/Volumes",
+        "/library",
+        "/applications",
+        "/users",
+        "/volumes",
         "/private",
         "/var",
         "/cores",
     ];
 
-    for exact in forbidden_exact {
-        if p == Path::new(exact) {
+    if FORBIDDEN_EXACT.iter().any(|exact| lower == *exact) {
+        return false;
+    }
+
+    if let Some(home) = dirs::home_dir() {
+        let home_lower = lower_path_str(&normalize_path(&home));
+        let keychains = format!("{}/library/keychains", home_lower);
+        let mobilesync = format!("{}/library/application support/mobilesync", home_lower);
+        if matches_prefix_ci(&lower, &keychains) || matches_prefix_ci(&lower, &mobilesync) {
             return false;
         }
     }
@@ -54,16 +86,22 @@ pub fn is_os_safe_to_delete(p: &Path) -> bool {
 }
 
 pub fn should_empty_in_place(p: &Path) -> bool {
-    if p == Path::new("/Library/Logs/DiagnosticReports") {
+    let lower = lower_path_str(p);
+    if lower == "/library/logs/diagnosticreports" {
         return true;
     }
     if let Some(home) = dirs::home_dir() {
-        let home_norm = normalize_path(&home);
-        if p == home_norm.join(".Trash")
-            || p == home_norm.join("Library/Logs")
-            || p == home_norm.join("Library/Saved Application State")
-            || p == home_norm.join("Library/HTTPStorages")
-            || p == home_norm.join("Library/Application Support/com.apple.sharedfilelist")
+        let home_lower = lower_path_str(&normalize_path(&home));
+        const IN_PLACE_SUFFIXES: &[&str] = &[
+            "/.trash",
+            "/library/logs",
+            "/library/saved application state",
+            "/library/httpstorages",
+            "/library/application support/com.apple.sharedfilelist",
+        ];
+        if IN_PLACE_SUFFIXES
+            .iter()
+            .any(|suffix| lower == format!("{}{}", home_lower, suffix))
         {
             return true;
         }
@@ -72,27 +110,31 @@ pub fn should_empty_in_place(p: &Path) -> bool {
 }
 
 pub fn is_admin_cleanable_system_cache(path: &Path) -> bool {
-    let allowed_roots = [
-        Path::new("/Library/Caches"),
-        Path::new("/Library/Logs/DiagnosticReports"),
-    ];
-    let lexical_ok = allowed_roots
+    const ALLOWED_ROOTS: &[&str] = &["/library/caches", "/library/logs/diagnosticreports"];
+
+    let lower = lower_path_str(path);
+    let lexical_ok = ALLOWED_ROOTS
         .iter()
-        .any(|root| path == *root || path.starts_with(root));
+        .any(|root| matches_prefix_ci(&lower, root));
     if !lexical_ok {
         return false;
     }
-    if let Some(parent) = path.parent() {
-        if let Ok(canon_parent) = std::fs::canonicalize(parent) {
-            if let Some(leaf) = path.file_name() {
-                let canon = normalize_path(&canon_parent.join(leaf));
-                return allowed_roots
-                    .iter()
-                    .any(|root| canon == *root || canon.starts_with(root));
-            }
-        }
-    }
-    true
+
+    // Fail closed if parent cannot be canonicalized (prevents symlink escape).
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    let Ok(canon_parent) = std::fs::canonicalize(parent) else {
+        return false;
+    };
+    let Some(leaf) = path.file_name() else {
+        return false;
+    };
+    let canon = normalize_path(&canon_parent.join(leaf));
+    let canon_lower = lower_path_str(&canon);
+    ALLOWED_ROOTS
+        .iter()
+        .any(|root| matches_prefix_ci(&canon_lower, root))
 }
 
 /// Execute a shell command with macOS administrator privileges via osascript.
@@ -121,7 +163,8 @@ pub fn run_admin_command(cmd: &str) -> Result<String, String> {
         } else if stderr.is_empty() {
             Err("Administrator authorization failed.".to_string())
         } else {
-            Err("Elevated operation was blocked by macOS permissions.".to_string())
+            let truncated: String = stderr.chars().take(240).collect();
+            Err(format!("Elevated operation failed: {}", truncated))
         }
     }
 }

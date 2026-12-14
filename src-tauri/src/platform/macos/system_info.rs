@@ -104,13 +104,13 @@ pub fn purge_memory() -> Result<MemoryStats, String> {
 }
 
 pub fn flush_dns_cache() -> Result<String, String> {
-    let out = silent_command("dscacheutil")
+    let out = silent_command("/usr/bin/dscacheutil")
         .arg("-flushcache")
         .output()
         .map_err(|e| e.to_string())?;
 
     if out.status.success() {
-        let hup_ok = silent_command("killall")
+        let hup_ok = silent_command("/usr/bin/killall")
             .args(["-HUP", "mDNSResponder"])
             .output()
             .map(|o| o.status.success())
@@ -126,8 +126,8 @@ pub fn flush_dns_cache() -> Result<String, String> {
 }
 
 pub fn rebuild_preview_cache() -> Result<String, String> {
-    let _ = silent_command("qlmanage").arg("-r").output();
-    let out = silent_command("qlmanage")
+    let _ = silent_command("/usr/bin/qlmanage").arg("-r").output();
+    let out = silent_command("/usr/bin/qlmanage")
         .args(["-r", "cache"])
         .output()
         .map_err(|e| e.to_string())?;
@@ -140,20 +140,32 @@ pub fn rebuild_preview_cache() -> Result<String, String> {
 }
 
 pub fn clear_font_caches() -> Result<String, String> {
-    let out = silent_command("atsutil")
-        .args(["databases", "-removeUser"])
-        .output()
-        .map_err(|e| e.to_string())?;
+    // Apple removed `/usr/bin/atsutil` starting in macOS 14 Sonoma / 15 Sequoia.
+    if Path::new("/usr/bin/atsutil").exists() {
+        let out = silent_command("/usr/bin/atsutil")
+            .args(["databases", "-removeUser"])
+            .output()
+            .map_err(|e| e.to_string())?;
 
-    if out.status.success() {
-        Ok("User font caches cleared successfully.".to_string())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).to_string())
+        if out.status.success() {
+            return Ok("User font caches cleared successfully.".to_string());
+        } else {
+            return Err(String::from_utf8_lossy(&out.stderr).to_string());
+        }
     }
+
+    // Modern macOS (Sonoma/Sequoia+): clear user FontRegistry cache directory if present
+    if let Some(home) = dirs::home_dir() {
+        let font_cache = home.join("Library/Caches/com.apple.FontRegistry");
+        if font_cache.exists() {
+            let _ = std::fs::remove_dir_all(&font_cache);
+        }
+    }
+    Ok("User font registry cache cleared (modern macOS automatically rebuilds font caches via fontd).".to_string())
 }
 
 pub fn restart_file_manager() -> Result<String, String> {
-    let out = silent_command("killall")
+    let out = silent_command("/usr/bin/killall")
         .arg("Finder")
         .output()
         .map_err(|e| e.to_string())?;
@@ -166,11 +178,15 @@ pub fn restart_file_manager() -> Result<String, String> {
 }
 
 pub fn reveal_in_file_manager(path: &str) -> Result<(), String> {
-    silent_command("open")
+    let status = silent_command("/usr/bin/open")
         .args(["-R", path])
-        .spawn()
+        .status()
         .map_err(|e| e.to_string())?;
-    Ok(())
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("Finder could not reveal path: {}", path))
+    }
 }
 
 pub fn check_full_disk_access() -> bool {
@@ -188,9 +204,9 @@ pub fn check_full_disk_access() -> bool {
 }
 
 pub fn open_full_disk_access_settings() -> Result<(), String> {
-    silent_command("open")
+    silent_command("/usr/bin/open")
         .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
-        .spawn()
+        .status()
         .map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -211,7 +227,7 @@ pub fn open_system_settings_pane(pane: &str) -> Result<(), String> {
 
     silent_command("/usr/bin/open")
         .arg(url)
-        .spawn()
+        .status()
         .map_err(|e| format!("Failed to open System Settings: {}", e))?;
     Ok(())
 }

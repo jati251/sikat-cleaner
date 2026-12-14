@@ -8,6 +8,8 @@ import {
   useClearFontCachesMutation,
   useRestartFileManagerMutation,
   useTerminateProcessMutation,
+  getTelemetryHistory,
+  TELEMETRY_HISTORY_LIMIT,
 } from "../api";
 import { useBottleneckAuditQuery } from "@/features/optimize-repair/api";
 import { useAppStore } from "@/stores/useAppStore";
@@ -41,8 +43,6 @@ import {
   Wrench,
 } from "lucide-react";
 
-const MAX_HISTORY = 30;
-
 function formatUptime(secs: number): string {
   if (!secs || secs <= 0) return "--";
   const days = Math.floor(secs / 86400);
@@ -63,8 +63,8 @@ const Sparkline: React.FC<SparklineProps> = ({ values, stroke, fill }) => {
   const width = 220;
   const height = 44;
   const points = values.length > 1 ? values : [0, values[0] ?? 0];
-  const step = width / (MAX_HISTORY - 1);
-  const offset = (MAX_HISTORY - points.length) * step;
+  const step = width / (TELEMETRY_HISTORY_LIMIT - 1);
+  const offset = (TELEMETRY_HISTORY_LIMIT - points.length) * step;
 
   const coords = points.map((v, i) => {
     const x = offset + i * step;
@@ -118,8 +118,6 @@ export const PerformanceView: React.FC = () => {
   } | null>(null);
   const [procSort, setProcSort] = React.useState<"memory" | "cpu">("memory");
   const [procSearch, setProcSearch] = React.useState("");
-  const [cpuHistory, setCpuHistory] = React.useState<number[]>([]);
-  const [ramHistory, setRamHistory] = React.useState<number[]>([]);
 
   const taskTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -235,12 +233,7 @@ export const PerformanceView: React.FC = () => {
   const memPercent = memStats?.percentage_used ?? 0;
   const cpuPercent = memStats?.cpu_usage ?? 0;
   const primaryDisk = findPrimaryDisk(diskStats);
-
-  React.useEffect(() => {
-    if (!memStats) return;
-    setCpuHistory((prev) => [...prev.slice(-(MAX_HISTORY - 1)), memStats.cpu_usage]);
-    setRamHistory((prev) => [...prev.slice(-(MAX_HISTORY - 1)), memStats.percentage_used]);
-  }, [memStats]);
+  const { cpu: cpuHistory, ram: ramHistory } = getTelemetryHistory();
 
   const sortedProcesses = React.useMemo(() => {
     let list = monitor?.top_processes ?? [];

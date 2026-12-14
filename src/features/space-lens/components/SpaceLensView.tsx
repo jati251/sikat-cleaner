@@ -119,6 +119,7 @@ export const SpaceLensView: React.FC = () => {
     setStatusMessage(null);
 
     try {
+      forceRefreshRef.current = true;
       const res = await cleanMutation.mutateAsync({
         paths: [target.path],
         useTrash: false,

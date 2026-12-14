@@ -54,12 +54,12 @@ export const OperationProgressModal: React.FC<OperationProgressModalProps> = ({
             <Loader2 className="h-5 w-5 animate-mac-spin" />
           </div>
 
-          <h1
+          <h2
             id={titleId}
             className="text-[14px] font-semibold text-white/95 tracking-[-0.01em] mb-1"
           >
             {title}
-          </h1>
+          </h2>
 
           <p className="text-[12.5px] text-white/55 mb-4 leading-snug">
             {stage}

@@ -74,14 +74,24 @@ fn expand_windows_env(raw: &str) -> String {
         "APPDATA",
         "ProgramFiles",
         "ProgramFiles(x86)",
+        "CommonProgramFiles",
+        "ProgramData",
+        "SystemDrive",
         "SystemRoot",
         "WINDIR",
         "USERPROFILE",
     ] {
         if let Ok(val) = std::env::var(var) {
             let needle_lower = format!("%{}%", var.to_ascii_lowercase());
-            while let Some(pos) = out.to_ascii_lowercase().find(&needle_lower) {
+            // Guard against infinite loop if an env value references its own %VAR% token
+            if val.to_ascii_lowercase().contains(&needle_lower) {
+                continue;
+            }
+            let mut search_from = 0;
+            while let Some(rel_pos) = out[search_from..].to_ascii_lowercase().find(&needle_lower) {
+                let pos = search_from + rel_pos;
                 out.replace_range(pos..pos + needle_lower.len(), &val);
+                search_from = pos + val.len();
             }
         }
     }
@@ -131,13 +141,23 @@ foreach ($src in $sources) {
         $enabled = ($bytes[0] -eq 2 -or $bytes[0] -eq 6)
       }
     }
+    $exeName = ''
+    try {
+      $rawVal = ([string]$p.Value).Trim()
+      if ($rawVal.StartsWith('"') -and $rawVal.IndexOf('"', 1) -gt 1) {
+        $exeToken = $rawVal.Substring(1, $rawVal.IndexOf('"', 1) - 1)
+      } else {
+        $exeToken = ($rawVal -split '\s+', 2)[0]
+      }
+      $exeName = [System.IO.Path]::GetFileNameWithoutExtension($exeToken)
+    } catch { $exeName = '' }
     $out += [PSCustomObject]@{
       Name = [string]$p.Name
       Command = [string]$p.Value
       Scope = $src.Scope
       Hive = $src.Hive
       Enabled = $enabled
-      Running = ($runningNames -contains ([System.IO.Path]::GetFileNameWithoutExtension(([string]$p.Value -replace '^"([^"]+)".*$','$1'))))
+      Running = ($exeName -ne '' -and ($runningNames -contains $exeName))
     }
   }
 }
@@ -540,8 +560,11 @@ pub fn remove_background_extension(path_str: &str) -> Result<(), String> {
         )
     })?;
 
-    if full_task.starts_with("\\Microsoft\\Windows\\") {
-        return Err("Safety guard: Cannot remove core Windows scheduled tasks.".to_string());
+    let full_lower = full_task.to_ascii_lowercase();
+    if full_lower.starts_with("\\microsoft\\windows\\")
+        || full_lower.starts_with("\\microsoft\\office\\")
+    {
+        return Err("Safety guard: Cannot remove core Microsoft/Windows scheduled tasks.".to_string());
     }
 
     let (task_path, task_name) = match full_task.rfind('\\') {

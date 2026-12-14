@@ -1,17 +1,13 @@
 import React from "react";
-import {
-  useInstallersSweeperQuery,
-  INSTALLERS_SWEEPER_QUERY_KEY,
-  STORAGE_OVERVIEW_QUERY_KEY,
-} from "../api";
+import { useInstallersSweeperQuery } from "../api";
 import { useCleanMutation } from "@/features/smart-scan/api";
 import { useAppStore } from "@/stores/useAppStore";
 import { useItemSelection } from "@/hooks/useItemSelection";
-import { useQueryClient } from "@tanstack/react-query";
 import { LargeFileItem } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { Modal } from "@/components/ui/Modal";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
@@ -42,7 +38,6 @@ const FALLBACK_INSTALLER_EXTS = [
 
 export const InstallersSweeperPanel: React.FC = () => {
   const { platform, revealLabel } = usePlatform();
-  const queryClient = useQueryClient();
   const {
     data: items = [],
     isLoading,
@@ -53,6 +48,7 @@ export const InstallersSweeperPanel: React.FC = () => {
   const setLastReclaimed = useAppStore((s) => s.setLastReclaimed);
 
   const [useTrash, setUseTrash] = React.useState(true);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   const installerExts = React.useMemo(
@@ -95,6 +91,7 @@ export const InstallersSweeperPanel: React.FC = () => {
       .filter((i) => selectedSet.has(i.id))
       .map((i) => i.path);
     if (paths.length === 0) return;
+    setConfirmOpen(false);
     setErrorMsg(null);
     try {
       const res = await cleanMutation.mutateAsync({ paths, useTrash });
@@ -105,8 +102,6 @@ export const InstallersSweeperPanel: React.FC = () => {
       if (res.failed_items.length > 0) {
         setErrorMsg(`Skipped ${res.failed_items.length} file(s): ${res.failed_items[0]}`);
       }
-      await queryClient.invalidateQueries({ queryKey: INSTALLERS_SWEEPER_QUERY_KEY });
-      await queryClient.invalidateQueries({ queryKey: STORAGE_OVERVIEW_QUERY_KEY });
     } catch (e) {
       setErrorMsg(String(e));
     }
@@ -181,7 +176,7 @@ export const InstallersSweeperPanel: React.FC = () => {
             size="sm"
             disabled={selectedCount === 0 || cleanMutation.isPending}
             isLoading={cleanMutation.isPending}
-            onClick={handleCleanSelected}
+            onClick={() => (useTrash ? void handleCleanSelected() : setConfirmOpen(true))}
           >
             <Trash2 className="h-3.5 w-3.5" />
             {useTrash ? platform.trash_name : "Delete"} ({formatBytes(totalSelectedBytes)})
@@ -200,6 +195,7 @@ export const InstallersSweeperPanel: React.FC = () => {
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <Checkbox
                 checked={isAllSelected}
+                indeterminate={selectedCount > 0 && !isAllSelected}
                 onChange={() => (isAllSelected ? clearAll() : selectAll())}
                 aria-label="Select all installers and archives"
               />
@@ -272,6 +268,36 @@ export const InstallersSweeperPanel: React.FC = () => {
           })}
         </div>
       )}
+      <Modal
+        isOpen={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title="Permanently Delete Selected Files?"
+      >
+        <div className="space-y-4">
+          <p className="text-[13px] text-white/75 leading-relaxed">
+            You are about to permanently delete{" "}
+            <span className="font-semibold text-white">{selectedCount}</span>{" "}
+            installer/archive file(s) totaling{" "}
+            <span className="font-semibold text-[#ff6961]">
+              {formatBytes(totalSelectedBytes)}
+            </span>
+            . This bypasses {platform.trash_name} and cannot be undone.
+          </p>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
+            <Button variant="secondary" size="sm" onClick={() => setConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              isLoading={cleanMutation.isPending}
+              onClick={() => void handleCleanSelected()}
+            >
+              Delete Permanently
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

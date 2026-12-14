@@ -1,9 +1,11 @@
 use crate::core::fs_utils::{
     delete_path, get_path_size, is_safe_single_segment, is_safe_to_delete, normalize_path,
 };
+use crate::core::process::shell_quote;
 use crate::core::scan_summary::{build_summary, empty_summary};
 use crate::models::{AppItem, CleanItem, ScanSummary};
 use crate::platform::macos::plist::{extract_plist_string_from_xml, read_plist_as_xml};
+use crate::platform::macos::safety::run_admin_command;
 use rayon::prelude::*;
 use std::collections::HashSet;
 use std::fs;
@@ -194,7 +196,14 @@ pub fn uninstall_app(
         }
     }
 
-    delete_path(app_path, false)?;
+    if let Err(e) = delete_path(app_path, false) {
+        let lower_err = e.to_lowercase();
+        if lower_err.contains("permission denied") || lower_err.contains("operation not permitted") {
+            run_admin_command(&format!("/bin/rm -rf {}", shell_quote(app_path)))?;
+        } else {
+            return Err(e);
+        }
+    }
 
     let mut failed_leftovers: Vec<String> = Vec::new();
     for p in leftover_paths {
@@ -406,7 +415,7 @@ pub fn scan_orphaned_leftovers() -> ScanSummary {
                 category: category.to_string(),
                 path: path_str,
                 size_bytes: size,
-                is_safe_to_delete: true,
+                is_safe_to_delete: false,
                 description: format!(
                     "No matching installed app found for {} ({})",
                     name, category

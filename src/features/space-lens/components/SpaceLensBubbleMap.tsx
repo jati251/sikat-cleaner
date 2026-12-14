@@ -73,13 +73,22 @@ export const SpaceLensBubbleMap: React.FC<SpaceLensBubbleMapProps> = ({
     const rect = el.getBoundingClientRect();
     updateSize(rect.width, rect.height);
 
+    let rafId: number | null = null;
     const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        updateSize(entry.contentRect.width, entry.contentRect.height);
-      }
+      const last = entries[entries.length - 1];
+      if (!last) return;
+      const { width, height } = last.contentRect;
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        updateSize(width, height);
+      });
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, []);
 
   const packedItems = React.useMemo<PackedItem[]>(() => {

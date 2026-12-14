@@ -51,9 +51,9 @@ export const Modal: React.FC<ModalProps> = ({
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement>) => {
     if (preventClose) {
       e.preventDefault();
-      return;
     }
-    onClose();
+    // Note: when not prevented, native <dialog> immediately fires `onClose` next,
+    // which invokes `onClose()` once without double-firing.
   };
 
   const handleClose = () => {
@@ -108,12 +108,12 @@ export const Modal: React.FC<ModalProps> = ({
       {isOpen && (
         <>
           <div className="flex items-center justify-between pb-3.5 border-b border-white/[0.08]">
-            <h1
+            <h2
               id={titleId}
               className="text-[14px] font-semibold text-white/95 tracking-[-0.01em] truncate pr-3"
             >
               {title}
-            </h1>
+            </h2>
             {!preventClose && (
               <button
                 type="button"

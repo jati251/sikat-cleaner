@@ -223,16 +223,6 @@ pub fn scan_system_junk() -> ScanSummary {
             min_bytes: 1024 * 1024,
             safe_default: true,
         },
-        WinStaticTarget {
-            id: "comm-cache-zoom",
-            path: roaming.join("Zoom\\data"),
-            title: "Zoom Cache",
-            category: "Communication & Media",
-            description: "Temporary video meeting caches and resources",
-            icon: "video",
-            min_bytes: 1024 * 512,
-            safe_default: true,
-        },
         // Crash Dumps & Error Reporting Logs
         WinStaticTarget {
             id: "win-crash-dumps",

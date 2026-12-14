@@ -909,11 +909,11 @@ pub fn rewrite_zshrc_optimized(content: &str) -> String {
                 output_lines.push("# sikat-lazy-nvm (Lazy-loaded by Sikat Cleaner for fast shell startup)".to_string());
                 output_lines.push("if [ -d \"$NVM_DIR/versions/node\" ]; then".to_string());
                 output_lines.push("  _sikat_nvm_default=$(cat \"$NVM_DIR/alias/default\" 2>/dev/null)".to_string());
-                output_lines.push("  _sikat_nvm_bin=$(ls -d \"$NVM_DIR/versions/node/v\"*/bin 2>/dev/null | tail -n 1)".to_string());
+                output_lines.push("  _sikat_nvm_bin=$(/usr/bin/find \"$NVM_DIR/versions/node\" -mindepth 1 -maxdepth 1 -type d -name 'v*' 2>/dev/null | /usr/bin/sort -V | /usr/bin/tail -n 1)".to_string());
                 output_lines.push("  if [ -n \"$_sikat_nvm_default\" ] && [ -d \"$NVM_DIR/versions/node/$_sikat_nvm_default/bin\" ]; then".to_string());
                 output_lines.push("    export PATH=\"$NVM_DIR/versions/node/$_sikat_nvm_default/bin:$PATH\"".to_string());
-                output_lines.push("  elif [ -n \"$_sikat_nvm_bin\" ]; then".to_string());
-                output_lines.push("    export PATH=\"$_sikat_nvm_bin:$PATH\"".to_string());
+                output_lines.push("  elif [ -n \"$_sikat_nvm_bin\" ] && [ -d \"$_sikat_nvm_bin/bin\" ]; then".to_string());
+                output_lines.push("    export PATH=\"$_sikat_nvm_bin/bin:$PATH\"".to_string());
                 output_lines.push("  fi".to_string());
                 output_lines.push("fi".to_string());
                 output_lines.push("nvm() {".to_string());

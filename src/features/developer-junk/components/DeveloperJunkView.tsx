@@ -106,10 +106,20 @@ export const DeveloperJunkView: React.FC = () => {
     return merged.sort((a, b) => b.size_bytes - a.size_bytes);
   }, [defaultItems, projectArtifacts]);
 
+  const categories = React.useMemo(
+    () => buildCategoryTabs(allItems),
+    [allItems]
+  );
+
+  const effectiveCategory =
+    activeCategory === "all" || categories.some((c) => c.id === activeCategory)
+      ? activeCategory
+      : "all";
+
   const filteredItems = React.useMemo(() => {
-    if (activeCategory === "all") return allItems;
-    return allItems.filter((i) => i.category === activeCategory);
-  }, [allItems, activeCategory]);
+    if (effectiveCategory === "all") return allItems;
+    return allItems.filter((i) => i.category === effectiveCategory);
+  }, [allItems, effectiveCategory]);
 
   const filteredTotalBytes = React.useMemo(
     () => filteredItems.reduce((acc, i) => acc + i.size_bytes, 0),
@@ -129,11 +139,6 @@ export const DeveloperJunkView: React.FC = () => {
     getItemId: (i) => i.id,
     getItemBytes: (i) => i.size_bytes,
   });
-
-  const categories = React.useMemo(
-    () => buildCategoryTabs(allItems),
-    [allItems]
-  );
 
   const primaryTabs = React.useMemo(
     () => [
@@ -273,7 +278,7 @@ export const DeveloperJunkView: React.FC = () => {
             <ErrorBanner
               message={statusMessage?.text ?? `Workspace scan error: ${String(projectError)}`}
               variant={statusMessage?.variant ?? "warn"}
-              onDismiss={() => setStatusMessage(null)}
+              onDismiss={statusMessage ? () => setStatusMessage(null) : undefined}
             />
           )}
 
@@ -392,7 +397,7 @@ export const DeveloperJunkView: React.FC = () => {
           <div className="flex items-center justify-between flex-shrink-0">
             <CategoryTabs
               tabs={categories}
-              activeTab={activeCategory}
+              activeTab={effectiveCategory}
               onChange={setActiveCategory}
             />
           </div>

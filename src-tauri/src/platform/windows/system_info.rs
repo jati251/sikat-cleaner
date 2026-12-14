@@ -45,7 +45,7 @@ pub fn is_os_protected_process(name: &str) -> bool {
 }
 
 pub fn default_cpu_brand() -> String {
-    "Windows x64 Processor".to_string()
+    "Windows Processor".to_string()
 }
 
 pub fn resolve_process_app_group(exe: Option<&Path>, proc_name: &str) -> String {
@@ -124,38 +124,39 @@ pub fn collect_disk_stats(disks: &Disks) -> Vec<DiskStats> {
     results
 }
 
-/// Trim working sets of accessible user processes safely using Win32 EmptyWorkingSet.
+#[link(name = "kernel32")]
+extern "system" {
+    fn OpenProcess(dw_desired_access: u32, b_inherit_handle: i32, dw_process_id: u32) -> *mut core::ffi::c_void;
+    fn CloseHandle(h_object: *mut core::ffi::c_void) -> i32;
+    fn K32EmptyWorkingSet(h_process: *mut core::ffi::c_void) -> i32;
+}
+
+/// Trim working sets of accessible user processes natively via Win32 `K32EmptyWorkingSet`
+/// (zero PowerShell / C# compiler overhead and no Defender/CLM friction).
 pub fn purge_memory() -> Result<MemoryStats, String> {
-    let script = r#"
-Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-public static class SikatMem {
-    [DllImport("psapi.dll")]
-    public static extern bool EmptyWorkingSet(IntPtr hProcess);
-}
-"@ -ErrorAction SilentlyContinue
-$trimmed = 0
-Get-Process -ErrorAction SilentlyContinue | ForEach-Object {
-    try {
-        if ($_.Handle -ne [IntPtr]::Zero) {
-            if ([SikatMem]::EmptyWorkingSet($_.Handle)) { $trimmed++ }
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const PROCESS_SET_QUOTA: u32 = 0x0100;
+
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+
+    for pid in sys.processes().keys() {
+        let pid_u32 = pid.as_u32();
+        if pid_u32 <= 4 {
+            continue;
         }
-    } catch {}
-}
-[System.GC]::Collect()
-Write-Output $trimmed
-"#;
-
-    let out = silent_command("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .output()
-        .map_err(|e| format!("Failed to trim Windows working sets: {}", e))?;
-
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        if !stderr.is_empty() {
-            return Err(stderr);
+        unsafe {
+            let handle = OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA,
+                0,
+                pid_u32,
+            );
+            if !handle.is_null() {
+                let _ = K32EmptyWorkingSet(handle);
+                let _ = CloseHandle(handle);
+            }
         }
     }
 
@@ -257,7 +258,8 @@ pub fn reveal_in_file_manager(path: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let normalized = path.replace('/', "\\");
     let target = Path::new(&normalized);
-    if target.is_file() {
+    // Select both files and non-root folders in their parent Explorer window (matches macOS `open -R`)
+    if target.parent().is_some() {
         silent_command("explorer.exe")
             .raw_arg(format!("/select,\"{}\"", normalized.replace('"', "")))
             .spawn()

@@ -76,17 +76,17 @@ pub fn storage_overview_extra_roots() -> Vec<(String, PathBuf, bool)> {
     let mut roots = Vec::new();
     let drive = default_root_path();
 
-    let pf = PathBuf::from(&drive).join("Program Files");
+    let pf = std::env::var_os("ProgramFiles")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(&drive).join("Program Files"));
     if pf.exists() {
         roots.push(("Program Files".to_string(), pf, true));
     }
-    let pf86 = PathBuf::from(&drive).join("Program Files (x86)");
-    if pf86.exists() {
+    let pf86 = std::env::var_os("ProgramFiles(x86)")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(&drive).join("Program Files (x86)"));
+    if pf86.exists() && pf86 != roots.first().map(|r| r.1.clone()).unwrap_or_default() {
         roots.push(("Program Files (x86)".to_string(), pf86, true));
-    }
-    let code_root = PathBuf::from(&drive).join("CODE");
-    if code_root.exists() {
-        roots.push(("CODE".to_string(), code_root, false));
     }
     roots
 }

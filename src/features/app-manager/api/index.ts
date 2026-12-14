@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { safeInvoke } from "@/services/tauri";
+import { invalidateStorageQueries } from "@/features/smart-scan/api";
 import { AppItem, ScanSummary } from "@/types";
 
 export const APPLICATIONS_QUERY_KEY = ["applications"] as const;
@@ -48,10 +49,7 @@ export function useUninstallAppMutation() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: APPLICATIONS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ORPHANED_LEFTOVERS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ["system-junk"] });
-      queryClient.invalidateQueries({ queryKey: ["smart-scan"] });
-      queryClient.invalidateQueries({ queryKey: ["disk-stats"] });
+      invalidateStorageQueries(queryClient);
     },
   });
 }
@@ -65,8 +63,7 @@ export function useResetAppMutation() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: APPLICATIONS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ["system-junk"] });
-      queryClient.invalidateQueries({ queryKey: ["disk-stats"] });
+      invalidateStorageQueries(queryClient);
     },
   });
 }

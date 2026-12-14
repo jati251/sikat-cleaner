@@ -1,12 +1,13 @@
 import React from "react";
-import { useSmartScanQuery, useCleanMutation } from "../api";
+import { useQueryClient } from "@tanstack/react-query";
+import { SMART_SCAN_QUERY_KEY, useSmartScanQuery, useCleanMutation } from "../api";
 import { SmartScanRadar } from "./SmartScanRadar";
 import { SmartScanResults } from "./SmartScanResults";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { useAppStore } from "@/stores/useAppStore";
 import { useItemSelection } from "@/hooks/useItemSelection";
 import { formatBytesParts } from "@/utils/formatters";
-import { CleanItem } from "@/types";
+import { CleanItem, ScanSummary } from "@/types";
 
 export const SmartScanView: React.FC = () => {
   const [statusMessage, setStatusMessage] = React.useState<{
@@ -14,6 +15,7 @@ export const SmartScanView: React.FC = () => {
     variant: "danger" | "warn";
   } | null>(null);
 
+  const queryClient = useQueryClient();
   const {
     data: scanSummary,
     isFetching: isScanning,
@@ -98,6 +100,39 @@ export const SmartScanView: React.FC = () => {
           variant: "warn",
         });
       }
+
+      // Immediately prune successfully cleaned paths from the disabled smart-scan query cache
+      const cleanedPathSet = new Set(pathsToClean);
+      const failedPrefixList = result.failed_items;
+      queryClient.setQueryData<ScanSummary>(SMART_SCAN_QUERY_KEY, (prev) => {
+        if (!prev) return prev;
+        const remaining = prev.items.filter((item) => {
+          if (!cleanedPathSet.has(item.path)) return true;
+          return failedPrefixList.some((msg) => msg.startsWith(`${item.path}:`));
+        });
+        const categories: ScanSummary["categories"] = {};
+        for (const item of remaining) {
+          const existing = categories[item.category];
+          if (existing) {
+            existing.items.push(item);
+            existing.count += 1;
+            existing.total_bytes += item.size_bytes;
+          } else {
+            categories[item.category] = {
+              category: item.category,
+              total_bytes: item.size_bytes,
+              count: 1,
+              items: [item],
+            };
+          }
+        }
+        return {
+          total_items: remaining.length,
+          total_bytes: remaining.reduce((sum, it) => sum + it.size_bytes, 0),
+          categories,
+          items: remaining,
+        };
+      });
 
       clearAll();
     } catch (e) {

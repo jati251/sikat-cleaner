@@ -87,20 +87,13 @@ pub fn scan_privacy_traces() -> ScanSummary {
             category: "Brave Browser",
             description: "Visited link index in Brave Browser",
         },
-        // Windows Recent Items & Jump Lists
+        // Windows Recent Items & Taskbar Jump Lists (Recent contains AutomaticDestinations)
         WinPrivacyTarget {
             id: "privacy-win-recent",
             path: roaming.join("Microsoft\\Windows\\Recent"),
-            title: "Windows Recent Files & Folders History",
+            title: "Windows Recent Files & Jump Lists",
             category: "System Traces",
-            description: "File Explorer Quick Access recent file shortcut records",
-        },
-        WinPrivacyTarget {
-            id: "privacy-win-jumplists",
-            path: roaming.join("Microsoft\\Windows\\Recent\\AutomaticDestinations"),
-            title: "Windows Taskbar Jump Lists",
-            category: "System Traces",
-            description: "Automatically tracked per-app recent documents on the Windows Taskbar",
+            description: "File Explorer Quick Access recent file shortcuts and Taskbar Jump Lists",
         },
     ];
 

@@ -184,9 +184,13 @@ export const StartupItemsView: React.FC = () => {
   }, [items, issueCount, isWindows]);
 
   const handleRescanAll = () => {
-    void refetch();
-    void refetchServices();
-    void refetchExt();
+    if (sectionTab === "agents") {
+      void refetch();
+    } else if (sectionTab === "services") {
+      void refetchServices();
+    } else {
+      void refetchExt();
+    }
   };
 
   const handleToggle = async (path: string, currentEnabled: boolean) => {
@@ -350,14 +354,14 @@ export const StartupItemsView: React.FC = () => {
                   Disabled First
                 </option>
                 <option value="scope_user" className="bg-[#23262b] text-white">
-                  User Agents First
+                  {isWindows ? "Current User First" : "User Agents First"}
                 </option>
               </select>
             </div>
           </div>
 
           <div className="flex-1 overflow-y-auto mac-scroll pb-2">
-            {isLoading || isRefetching ? (
+            {isLoading && items.length === 0 ? (
               <LoadingState
                 title={
                   isWindows
